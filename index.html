@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cuentas</title>
-<meta name="theme-color" content="#e5e6e1">
+<meta name="theme-color" content="#eeede9">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icono.png">
@@ -13,19 +13,19 @@
 <link rel="stylesheet" href="estilo.css">
 </head>
 <body>
-<div class="luces" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="techo" aria-hidden="true"></div>
 
 <header>
   <h1><span id="mes"></span> <em id="anio"></em></h1>
   <div class="meses">
-    <button class="vidrio redondo" data-mes="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
-    <button class="vidrio redondo" data-mes="1" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button class="redondo" data-mes="-1" aria-label="Mes anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button class="redondo" data-mes="1" aria-label="Mes siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
   </div>
 </header>
 
 <main id="vista"></main>
 
-<nav class="vidrio" aria-label="Principal">
+<nav aria-label="Principal">
   <i id="marca"></i>
   <button data-tab="inicio">Inicio</button>
   <button id="mas" aria-label="Apuntar gasto"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>

@@ -8,7 +8,6 @@ const redondo = c => Math.round(c / 100).toLocaleString('es-ES', { useGrouping: 
 const enCampo = c => fmt(c).replace(/\./g, '').replace(',00', '');
 const hoy = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 6e4).toISOString().slice(0, 10); };
 const esteMes = () => hoy().slice(0, 7);
-const quieto = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const nombreMes = k => MESES[+k.slice(5) - 1].toLowerCase();
 const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const icono = k => `<span class="ico" style="--c:${CATS[k][1]}">${svg(CATS[k][2])}</span>`;
@@ -44,44 +43,40 @@ preparar();
 
 let mes = datos.months[esteMes()] ? esteMes() : conDatos().pop() || esteMes();
 let tab = 'inicio', apunte = null, ticket = null;
-let visto = { queda: 0, nivel: 0 }; // lo último que se vio, para animar desde ahí
 
 /* ---------- pantallas ---------- */
-const OLA = '<svg class="ola" viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10Q50-4 100 10T200 10T300 10T400 10V20H0Z"/></svg>';
-
 function frenos(m) {
   const t = totales(m);
   const salvo = Math.max(0, Math.min(t.queda, datos.meta));
-  const hucha = `<article class="freno vidrio hucha" style="--lleno:${datos.meta ? salvo / datos.meta * 100 : 0}%"><span class="voz">Colchón</span><strong class="num">${redondo(salvo)}</strong><small>de ${redondo(datos.meta)} a salvo</small></article>`;
-  if (mes !== esteMes()) {
-    return `<div class="frenos"><article class="freno oscuro"><span class="voz">Antojos</span><strong class="num">${redondo(t.por.caprichos)}</strong><small>en ${nombreMes(mes)}</small></article>${hucha}</div>`;
-  }
+  const linea = (nombre, nota, v, mal) => `<li><span><b>${nombre}</b><small>${nota}</small></span><strong class="num${mal ? ' mal' : ''}">${v}</strong></li>`;
+  const colchon = linea('Colchón', `de ${redondo(datos.meta)} a salvo`, redondo(salvo));
+  if (mes !== esteMes()) return `<ul class="frenos">${linea('Antojos', `en ${nombreMes(mes)}`, eur(t.por.caprichos))}${colchon}</ul>`;
   const tope = topeHoy(m, datos.meta, hoy());
   const dias = racha(datos, hoy());
-  return `<div class="frenos">
-    <article class="freno vidrio ancho"><span><span class="voz">${tope.hoy > 0 ? 'Hoy puedes gastar' : 'Hoy, mejor nada'}</span><small>${tope.hoy >= 0 ? `Lo que no gastes se suma a mañana` : `Vas ${eur(-tope.hoy)} por delante`}</small></span><strong class="num${tope.hoy <= 0 ? ' mal' : ''}">${eur(Math.max(0, tope.hoy))}</strong></article>
-    <article class="freno oscuro"><span class="voz">Sin antojos</span><strong class="num">${dias}</strong><small>${dias === 1 ? 'día seguido' : 'días seguidos'}</small></article>
-    ${hucha}
-  </div>`;
+  return `<ul class="frenos">
+    ${linea(tope.hoy > 0 ? 'Hoy puedes gastar' : 'Hoy, mejor nada', tope.hoy >= 0 ? (tope.dias === 1 ? 'Último día del mes' : `Quedan ${tope.dias} días de mes`) : `Te has pasado ${eur(-tope.hoy)}`, eur(Math.max(0, tope.hoy)), tope.hoy <= 0)}
+    ${linea('Sin antojos', dias === 1 ? 'día seguido' : 'días seguidos', dias)}
+    ${colchon}
+  </ul>`;
 }
 
 function vistaInicio(m) {
   const t = totales(m);
-  return `<button class="deposito vidrio" data-tab="gastos" aria-label="${t.queda < 0 ? 'Te has pasado' : 'Te quedan'} ${eur(Math.abs(t.queda))}. Ver en qué se ha ido">
-      <span class="liquido">${OLA}${OLA.replace('"ola"', '"ola dos"')}</span>
-      <span class="texto">
-        <span class="voz">${t.queda < 0 ? 'Te has pasado' : 'Te quedan'}</span>
-        <strong class="cifra num${t.queda < 0 ? ' mal' : ''}"></strong>
-        <span class="pie">de ${eur(m.budget)}</span>
-      </span>
+  const parte = m.budget ? Math.max(0, Math.min(1, t.queda / m.budget)) * 100 : 0;
+  const [e, d] = fmt(Math.abs(t.queda)).split(',');
+  return `<button class="deposito" data-tab="gastos" aria-label="${t.queda < 0 ? 'Te has pasado' : 'Te quedan'} ${eur(Math.abs(t.queda))}. Ver en qué se ha ido">
+      <span class="voz">${t.queda < 0 ? 'Te has pasado' : 'Te quedan'}</span>
+      <strong class="cifra num${t.queda < 0 ? ' mal' : ''}">${e}<small>,${d} €</small></strong>
+      <span class="barra"><i style="--w:${parte}%"></i></span>
+      <span class="pie">de ${eur(m.budget)}</span>
     </button>
     ${frenos(m)}
     <div class="acciones">
-      <label><span class="negro">${svg(CAMARA)}</span>Ticket<input type="file" accept="image/*" data-ticket class="oculto"></label>
-      <button data-accion="bizum"><span class="vidrio">${svg(CATS.bizum[2])}</span>Bizum</button>
-      <button data-accion="excel"><span class="vidrio">${svg('<path d="M5 4h14v16H5zM5 10h14M5 15h14M11 4v16"/>')}</span>Excel</button>
-      <button data-accion="ajustes"><span class="vidrio">${svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/>')}</span>Ajustes</button>
-    </div>`;
+      <button data-accion="ticket">${svg(CAMARA)}Ticket</button>
+      <button data-accion="bizum">${svg(CATS.bizum[2])}Bizum</button>
+      <button data-accion="ajustes">${svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/>')}Ajustes</button>
+    </div>
+    <input type="file" accept="image/*" data-ticket class="oculto" tabindex="-1" aria-hidden="true">`;
 }
 
 const filaBarra = (attr, ico, nombre, cantidad, mayor) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
@@ -110,53 +105,13 @@ function vistaVacia() {
   </section>`;
 }
 
-function pintar(entrada) {
+function pintar() {
   const m = datos.months[mes];
   $('#mes').textContent = MESES[+mes.slice(5) - 1];
   $('#anio').textContent = mes.slice(2, 4);
   $('#vista').innerHTML = !m ? vistaVacia() : tab === 'inicio' ? vistaInicio(m) : vistaGastos(m);
   $('nav').dataset.en = tab;
   document.querySelectorAll('nav [data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
-  if (entrada) entrar();
-  if (m && tab === 'inicio') llenar(m);
-}
-
-// Las piezas suben una detrás de otra al cambiar de pantalla o de mes.
-function entrar() {
-  if (quieto()) return;
-  const muelle = getComputedStyle(document.documentElement).getPropertyValue('--muelle');
-  document.querySelectorAll('.deposito, .freno, .acciones > *, .titulo, .versus, .lista li, .vacio').forEach((el, n) =>
-    el.animate([{ opacity: 0, translate: '0 34px' }, { opacity: 1, translate: '0 0' }], { duration: 700, delay: Math.min(n, 10) * 45, easing: muelle, fill: 'backwards' }));
-  document.querySelectorAll('.barra i').forEach((el, n) =>
-    el.animate([{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], { duration: 900, delay: 150 + n * 70, easing: muelle, fill: 'backwards' }));
-}
-
-// El gesto de la app: el líquido sube o baja hasta lo que queda y la cifra cuenta a la vez.
-let raf;
-function llenar(m) {
-  cancelAnimationFrame(raf);
-  const { queda } = totales(m);
-  const parte = m.budget ? Math.max(0, Math.min(1, queda / m.budget)) : 0;
-  const nivel = queda > 0 ? 9 + parte * 83 : 0; // % de la tarjeta; siempre se ve algo si queda dinero
-  const desde = visto;
-  visto = { queda, nivel };
-  const liquido = $('.liquido'), cifra = $('.cifra');
-  const poner = (c, n) => {
-    const [e, d] = fmt(Math.abs(c)).split(',');
-    cifra.innerHTML = `${e}<small>,${d} €</small>`;
-    liquido.style.setProperty('--nivel', `${n}%`);
-  };
-  if (quieto()) return poner(queda, nivel);
-  poner(desde.queda, desde.nivel);
-  const t0 = performance.now();
-  const paso = t => {
-    const p = Math.min(1, Math.max(0, (t - t0) / 1300));
-    const suave = 1 - (1 - p) ** 4;
-    const rebote = 1 - Math.exp(-6 * p) * Math.cos(9 * p);
-    poner(Math.round(desde.queda + (queda - desde.queda) * suave), desde.nivel + (nivel - desde.nivel) * (p === 1 ? 1 : rebote));
-    if (p < 1) raf = requestAnimationFrame(paso);
-  };
-  raf = requestAnimationFrame(paso);
 }
 
 /* ---------- hojas ---------- */
@@ -173,7 +128,7 @@ const recientes = lista => lista.slice().reverse().sort((a, b) => b.date.localeC
 const fechaCorta = f => f ? `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1].toLowerCase()}` : '';
 const fila = i => {
   const titulo = i.name || nombreSub(i) || CATS[i.cat][0];
-  const sub = [esBizum(i) ? 'Bizum' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.name ? nombreSub(i) : '', fechaCorta(i.date)].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
+  const sub = [esBizum(i) ? 'Bizum recibido' : i.envio ? 'Bizum enviado' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.name ? nombreSub(i) : '', fechaCorta(i.date)].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
   return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${icono(esBizum(i) ? 'bizum' : i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
@@ -195,18 +150,21 @@ function hojaCategoria(k) {
 /* ---------- apuntar ---------- */
 function hojaApunte(item, cat) {
   if (!datos.months[mes]) return avisar('Primero empieza el mes');
-  const bizum = item ? esBizum(item) : cat === 'bizum';
+  const bizum = item ? esBizum(item) || item.envio === true : cat === 'bizum';
   apunte = {
     item,
     cat: bizum ? 'bizum' : item?.cat ?? cat ?? 'caprichos',
     sub: item?.sub ?? '',
-    de: item?.bizum ? item.cat : '', // de qué era el Bizum
+    de: bizum && item && item.cat !== 'bizum' ? item.cat : '', // de qué era el Bizum
+    sentido: bizum && item ? (item.envio ? 'enviado' : 'recibido') : '',
     texto: item ? enCampo(item.cents) : '',
+    directo: bizum, // abierto como Bizum: no hace falta elegir tipo
   };
   const fecha = item ? item.date : (mes === esteMes() ? hoy() : '');
-  abrir(`${cabecera(item ? 'Cambiar' : bizum ? 'Te han enviado' : 'Has gastado')}
+  abrir(`${cabecera('Cambiar')}
     <output class="importe num" aria-live="polite"></output>
     <div class="tipos" role="group" aria-label="Tipo">${Object.keys(CATS).map(k => `<button data-tipo="${k}">${icono(k)}${CATS[k][0]}</button>`).join('')}</div>
+    <div class="sentido" role="group" aria-label="Sentido del Bizum"><button data-sentido="enviado">Lo he enviado</button><button data-sentido="recibido">Me lo han enviado</button></div>
     <div class="subs"></div>
     <p class="renuncia" hidden></p>
     <div class="teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'].map(n => `<button data-tecla="${n}">${n}</button>`).join('')}<button data-tecla="borrar" aria-label="Borrar cifra">${svg('<path d="M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5"/>')}</button></div>
@@ -233,11 +191,13 @@ function refrescarApunte() {
   o.classList.toggle('cero', !apunte.texto);
   document.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipo === apunte.cat));
   const bizum = apunte.cat === 'bizum';
+  $('#hoja-titulo').textContent = apunte.item ? 'Cambiar' : !bizum ? 'Has gastado' : apunte.sentido === 'enviado' ? 'Has enviado' : apunte.sentido === 'recibido' ? 'Te han enviado' : 'Bizum';
+  $('.sentido').hidden = !bizum;
+  $('.tipos').hidden = apunte.directo;
+  document.querySelectorAll('[data-sentido]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sentido === apunte.sentido));
   const opciones = bizum ? Object.entries(CATS).filter(([k]) => k !== 'bizum').map(([k, v]) => [k, v[0]]) : Object.entries(SUBS[apunte.cat] ?? {});
   const elegida = bizum ? apunte.de : apunte.sub;
-  const caja = $('.subs'), corrido = caja.scrollLeft;
-  caja.innerHTML = opciones.length ? `${bizum ? '<span class="voz">¿De qué era?</span>' : ''}${opciones.map(([k, n]) => `<button class="chip" data-sub="${k}" aria-pressed="${k === elegida}">${n}</button>`).join('')}` : '';
-  caja.scrollLeft = corrido;
+  $('.subs').innerHTML = opciones.length ? `${bizum ? '<span class="voz">¿De qué era?</span>' : ''}${opciones.map(([k, n]) => `<button class="chip" data-sub="${k}" aria-pressed="${k === elegida}">${n}</button>`).join('')}` : '';
   const cents = centimos(apunte.texto);
   const aviso = $('.renuncia');
   aviso.hidden = !(apunte.cat === 'caprichos' && cents);
@@ -259,9 +219,12 @@ function guardarApunte() {
   if (!cents) return avisar('Escribe cuánto');
   const bizum = apunte.cat === 'bizum';
   const { item } = apunte;
-  if (bizum && !apunte.de && !(item && item.cat === 'bizum')) return avisar('Elige de qué era el Bizum');
+  const enviado = bizum && apunte.sentido === 'enviado';
+  if (bizum && !apunte.sentido) return avisar('Di si lo has enviado o te lo han enviado');
+  if (bizum && !apunte.de && !(item && item.cat === 'bizum' && !enviado)) return avisar('Elige de qué era el Bizum');
   const nuevo = { id: item?.id ?? crypto.randomUUID(), cat: bizum ? apunte.de || 'bizum' : apunte.cat, cents, name: $('#nota').value.trim(), date: $('#dia').value };
-  if (bizum) nuevo.bizum = true;
+  if (enviado) nuevo.envio = true;
+  else if (bizum) nuevo.bizum = true;
   else if (SUBS[nuevo.cat]?.[apunte.sub]) nuevo.sub = apunte.sub;
   if (item?.foto) nuevo.foto = item.foto;
   const destino = nuevo.date ? nuevo.date.slice(0, 7) : mes; // si el día es de otro mes, va a ese mes
@@ -363,6 +326,7 @@ function hojaAjustes() {
   const m = datos.months[mes];
   const cantidad = (id, titulo, v) => `<section><label for="${id}"><h2>${titulo}</h2></label><div class="presu"><input id="${id}" inputmode="decimal" value="${fmt(v)}"><b>€</b></div></section>`;
   abrir(`${cabecera('Ajustes')}
+    <button class="principal" data-accion="excel">Descargar mi Excel</button>
     ${m ? cantidad('presu', `Presupuesto de ${nombreMes(mes)}`, m.budget) : ''}
     ${cantidad('meta', 'Colchón de cada mes', datos.meta)}
     <section><h2>Tus fijos</h2><p>Se apuntan solos al empezar cada mes. Los trimestrales, cada tres.</p>
@@ -403,13 +367,14 @@ const ACCIONES = {
   guardar: guardarApunte,
   bizum: () => hojaApunte(null, 'bizum'),
   ajustes: hojaAjustes,
+  ticket: () => $('[data-ticket]').click(),
   todos: () => hojaLista('Todo el mes', datos.months[mes].items),
   excel: () => {
     entregar(crearExcel(datos), `cuentas-${hoy()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     avisar('Creando tu Excel');
   },
   copia: () => entregar(JSON.stringify(datos), `cuentas-${hoy()}.json`, 'application/json'),
-  empezar: () => { crearMes(datos, mes); guardar(); tab = 'inicio'; pintar(true); },
+  empezar: () => { crearMes(datos, mes); guardar(); tab = 'inicio'; pintar(); },
   verfoto: () => verFoto(apunte.item.foto),
   linea: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: false }); repintarTicket(); },
   antojo: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: true }); repintarTicket(); },
@@ -431,13 +396,14 @@ document.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'mas') hojaApunte(null);
-  else if (d.tab) { if (d.tab !== tab) { tab = d.tab; visto = { queda: 0, nivel: 0 }; scrollTo(0, 0); pintar(true); } }
+  else if (d.tab) { if (d.tab !== tab) { tab = d.tab; scrollTo(0, 0); pintar(); } }
   else if (d.mes) {
     mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + +d.mes, 1)).toISOString().slice(0, 7);
-    pintar(true);
+    pintar();
   }
   else if (d.tecla) teclear(d.tecla);
   else if (d.tipo) { if (d.tipo !== apunte.cat) apunte.sub = ''; apunte.cat = d.tipo; refrescarApunte(); }
+  else if (d.sentido) { apunte.sentido = d.sentido; refrescarApunte(); }
   else if (d.sub) {
     const campo = apunte.cat === 'bizum' ? 'de' : 'sub';
     apunte[campo] = apunte[campo] === d.sub ? '' : d.sub;
@@ -502,9 +468,25 @@ document.addEventListener('change', async e => {
     Object.assign(datos.months, d.months);
     if (d.fijos) datos.fijos = d.fijos;
     if (d.meta !== undefined) datos.meta = d.meta;
-    preparar(); cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); tab = 'inicio'; pintar(true); avisar('Cuentas traídas');
+    preparar(); cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); tab = 'inicio'; pintar(); avisar('Cuentas traídas');
   }
 });
 
-pintar(true);
+pintar();
+
+/* ---------- vibración al tocar ---------- */
+// iPhone: Safari solo vibra si el dedo cambia un interruptor de verdad (iOS 18+). Va invisible encima de cada botón pequeño.
+if (matchMedia('(pointer: coarse)').matches) {
+  const BOTONES = '.teclado button, .tipos button, .chip, .sentido button, .acciones button, nav button, .principal:not(label), button.secundario, .redondo';
+  const poner = () => document.querySelectorAll(BOTONES).forEach(b => {
+    if (b.querySelector(':scope > .toque')) return;
+    const s = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'toque', tabIndex: -1 });
+    s.setAttribute('switch', '');
+    s.setAttribute('aria-hidden', 'true');
+    b.append(s);
+  });
+  new MutationObserver(poner).observe(document.body, { childList: true, subtree: true });
+  poner();
+  document.addEventListener('click', e => { if (e.target.closest('button')) navigator.vibrate?.(8); }, true); // Android
+}
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');

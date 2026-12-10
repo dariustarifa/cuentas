@@ -63,7 +63,7 @@ function crearExcel(datos) {
     detalle[r] = [texto('A' + r, nombreCorto(k)),
       i.date ? numero('B' + r, Date.parse(i.date) / 864e5 + 25569, FECHA) : texto('B' + r, ''),
       texto('C' + r, esBizum(i) ? 'Bizum recibido' : TIPO[i.cat]),
-      texto('D' + r, esBizum(i) ? (i.cat === 'bizum' ? '' : TIPO[i.cat]) : subs[i.cat]?.[i.sub] ?? ''),
+      texto('D' + r, esBizum(i) ? (i.cat === 'bizum' ? '' : TIPO[i.cat]) : i.envio ? 'Bizum enviado' : subs[i.cat]?.[i.sub] ?? ''),
       texto('E' + r, i.name), numero('F' + r, v / 100)];
   }));
   detalle[r + 2] = [texto('E' + (r + 2), 'TOTAL REAL', CABECERA), formula('F' + (r + 2), `SUM(F2:F${r + 1})`, suma / 100, DESTACADO)];

@@ -81,13 +81,12 @@ function totales(m) {
   return { por, guardado, bizums, gastado, queda: m.budget - gastado + bizums };
 }
 
-// Tope diario: lo que queda tras fijos y colchón, repartido por días. Lo no gastado se acumula.
+// Tope de hoy: lo que queda (menos el colchón) entre los días que faltan de mes. Lo que no gastas se reparte solo.
 function topeHoy(m, meta, hoy) {
-  const dias = new Date(+hoy.slice(0, 4), +hoy.slice(5, 7), 0).getDate();
-  const fijos = sumar(m.items.filter(i => i.cat === 'fijos'));
-  const variable = sumar(m.items.filter(i => i.cat !== 'fijos'));
-  const alDia = Math.max(0, Math.floor((m.budget - fijos - meta) / dias));
-  return { alDia, hoy: alDia * +hoy.slice(8) - variable };
+  const dias = new Date(+hoy.slice(0, 4), +hoy.slice(5, 7), 0).getDate() - +hoy.slice(8) + 1;
+  const deHoy = sumar(m.items.filter(i => i.date === hoy && i.cat !== 'fijos'));
+  const alDia = Math.max(0, Math.floor((totales(m).queda + deHoy - meta) / dias));
+  return { alDia, dias, hoy: alDia - deHoy };
 }
 
 // Días seguidos sin apuntar un antojo.
