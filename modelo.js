@@ -84,7 +84,8 @@ function totales(m) {
 // Tope de hoy: lo que queda (menos el colchón) entre los días que faltan de mes. Lo que no gastas se reparte solo.
 function topeHoy(m, meta, hoy) {
   const dias = new Date(+hoy.slice(0, 4), +hoy.slice(5, 7), 0).getDate() - +hoy.slice(8) + 1;
-  const deHoy = sumar(m.items.filter(i => i.date === hoy && i.cat !== 'fijos'));
+  // lo que te devuelven hoy no es para gastarlo hoy: se reparte entre los días que faltan
+  const deHoy = Math.max(0, sumar(m.items.filter(i => i.date === hoy && i.cat !== 'fijos')));
   const alDia = Math.max(0, Math.floor((totales(m).queda + deHoy - meta) / dias));
   return { alDia, dias, hoy: alDia - deHoy };
 }
