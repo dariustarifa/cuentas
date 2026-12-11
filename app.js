@@ -239,7 +239,8 @@ function vistaMas() {
     ${fila('subir', 'sol', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 15V4M7.500 8L12 3.500 16.500 8"/>', 'Subir Excel')}
     ${fila('excel', 'menta', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 3.500v11M7.500 10.500L12 15l4.500-4.500"/>', 'Descargar Excel')}
     ${fila('copias', 'sol', '<path class="f" d="M12 3.500l7.500 3v5c0 4.500-3 7.700-7.500 9-4.500-1.300-7.500-4.500-7.500-9v-5z"/><path d="M8.8 12l2.300 2.300 4.200-4.300"/>', 'Copia de seguridad')}
-  </ul>`;
+  </ul>
+  <label class="probar">Probar vibración <input type="checkbox" switch></label>`;
 }
 
 function vistaVacia() {
@@ -825,15 +826,19 @@ document.addEventListener('change', async e => {
 ir('inicio');
 
 /* ---------- vibración al tocar ---------- */
-// iPhone: Safari solo vibra si el dedo cambia un interruptor de verdad (iOS 18+). Va invisible encima de cada botón pequeño.
+// iPhone: solo vibra cuando el dedo toca la etiqueta de un interruptor de verdad (desde iOS 26.5 un toque simulado no vale).
+// La etiqueta, invisible, cubre el botón; el interruptor mide 1 px para que no frene el desplazamiento.
 if (matchMedia('(pointer: coarse)').matches) {
-  const BOTONES = '.color, .teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace, .pago, .reparto button, header h1';
+  const BOTONES = '.color, .teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace, .pago, .reparto button';
   const poner = () => document.querySelectorAll(BOTONES).forEach(b => {
     if (b.querySelector(':scope > .toque')) return;
-    const s = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'toque', tabIndex: -1 });
+    const etiqueta = Object.assign(document.createElement('label'), { className: 'toque' });
+    const s = Object.assign(document.createElement('input'), { type: 'checkbox', tabIndex: -1 });
     s.setAttribute('switch', '');
-    s.setAttribute('aria-hidden', 'true');
-    b.append(s);
+    s.addEventListener('click', e => e.stopPropagation()); // el botón ya recibe el toque de la etiqueta
+    etiqueta.setAttribute('aria-hidden', 'true');
+    etiqueta.append(s);
+    b.append(etiqueta);
   });
   new MutationObserver(poner).observe(document.body, { childList: true, subtree: true });
   poner();

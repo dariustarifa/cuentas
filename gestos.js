@@ -11,7 +11,7 @@
 
   let y0 = null, baja = 0, t0 = 0;
   h.addEventListener('touchstart', e => {
-    const vale = e.touches.length === 1 && h.scrollTop <= 0 && !e.target.matches('input:not(.toque), select');
+    const vale = e.touches.length === 1 && h.scrollTop <= 0 && !e.target.matches('input, select');
     y0 = vale ? e.touches[0].clientY : null;
     baja = 0; t0 = e.timeStamp; h.classList.remove('vuelve');
   }, { passive: true });
@@ -34,7 +34,7 @@
 
   let inicio = null, angulo = 0, muesca = 0;
   document.addEventListener('touchstart', e => {
-    inicio = e.touches.length === 1 && !h.open && !e.target.closest('nav, input:not(.toque), select') && (tab === 'inicio' || tab === 'gastos') ? e.touches[0] : null;
+    inicio = e.touches.length === 1 && !h.open && !e.target.closest('nav, input, select') && (tab === 'inicio' || tab === 'gastos') ? e.touches[0] : null;
     angulo = muesca = 0;
   }, { passive: true });
   // la rueda sigue al dedo
@@ -57,6 +57,15 @@
   };
   document.addEventListener('touchend', fin, { passive: true });
   document.addEventListener('touchcancel', fin, { passive: true });
+
+  // Deslizar no es pulsar: si el dedo se ha movido, el toque que llega al soltar no hace nada.
+  let x0 = 0, yIni = 0, movido = false, hasta = 0;
+  window.addEventListener('touchstart', e => { x0 = e.touches[0].clientX; yIni = e.touches[0].clientY; movido = false; hasta = 0; }, { capture: true, passive: true });
+  window.addEventListener('touchmove', e => { if (Math.hypot(e.touches[0].clientX - x0, e.touches[0].clientY - yIni) > 10) movido = true; }, { capture: true, passive: true });
+  const levanta = () => { if (movido) hasta = Date.now() + 500; };
+  window.addEventListener('touchend', levanta, { capture: true, passive: true });
+  window.addEventListener('touchcancel', levanta, { capture: true, passive: true });
+  window.addEventListener('click', e => { if (Date.now() < hasta) { e.preventDefault(); e.stopImmediatePropagation(); } }, true);
 
   // el iPhone no hace caso a «sin zoom» en la página: hay que parar el pellizco a mano
   document.addEventListener('gesturestart', e => e.preventDefault());
