@@ -1,21 +1,21 @@
 // Las cuentas: categorías, cálculos y fijos. Sin nada de pantalla. Importes siempre en céntimos.
 // clave: [nombre, color, icono]
 const CATS = {
-  compras: ['Compras', '#ffcf4a', '<path d="M5 8h14l-1 12H6zM9 8a3 3 0 016 0"/>'],
-  caprichos: ['Antojos', '#ffb3d1', '<path d="M12 4l2.4 5 5.6.7-4 3.9 1 5.4-5-2.7-5 2.7 1-5.4-4-3.9 5.6-.7z"/>'],
-  transporte: ['Transporte', '#9fd2ff', '<path d="M6 16V6a2 2 0 012-2h8a2 2 0 012 2v10zM6 11h12M8 19v-3M16 19v-3"/>'],
-  restaurante: ['Restaurante', '#bfe58a', '<path d="M7 3v8M4.500 3v5a2.5 2.5 0 005 0V3M7 11v10M17 3c-3 2-3 9 0 10v8"/>'],
-  fijos: ['Fijos', '#cfc7ff', '<path d="M4 11l8-7 8 7M6 10v10h12V10"/>'],
-  imprevistos: ['Imprevistos', '#ff9a85', '<path d="M13 3L5 14h6l-1 7 9-12h-6z"/>'],
-  otros: ['Otros', '#ffffff', '<path d="M6 12h.01M12 12h.01M18 12h.01"/>'],
-  bizum: ['Bizum', '#8fe3b0', '<path d="M12 4v12M7 11l5 5 5-5M5 20h14"/>'],
+  compras: ['Compras', '#ffbfac', '<path class="f" d="M5.5 8.5h13l1 9.2a2.5 2.5 0 01-2.5 2.8H7a2.5 2.5 0 01-2.5-2.8z"/><path d="M8.5 11V7.5a3.5 3.5 0 017 0V11"/>'],
+  caprichos: ['Antojos', '#ff9c83', '<path class="f" d="M12 3.5a8.5 8.5 0 108.5 8.5 3.5 3.5 0 01-4-4 3.5 3.5 0 01-4.500-4.500z"/><path d="M8.5 10h.01M10 15.500h.01M15 14h.01"/>'],
+  transporte: ['Transporte', '#ffcdbf', '<rect class="f" x="4.500" y="3.500" width="15" height="14.500" rx="4"/><path d="M4.500 11h15M8 18v2.500M16 18v2.500M8.500 14.500h.01M15.500 14.500h.01"/>'],
+  restaurante: ['Restaurante', '#ffb09a', '<path class="f" d="M17.500 3.500c-2.500 1-4 3.800-4 7.5 0 1.600 1 2.500 2.500 2.500h1.5z"/><path d="M17.500 13.500v7M7 3.500v17M4.500 3.500V8a2.500 2.500 0 005 0V3.500"/>'],
+  fijos: ['Fijos', '#ffdbd0', '<rect class="f" x="4" y="5" width="16" height="15.500" rx="4.500"/><path d="M8.500 3v4M15.500 3v4M4.500 10h15M9 15l2 2 4-4"/>'],
+  imprevistos: ['Imprevistos', '#ff8a6c', '<path class="f" d="M13.500 3L5.8 12.600c-.5.700 0 1.600.9 1.600H11l-.8 6.8 8-10c.5-.700 0-1.600-.9-1.600H13z"/>'],
+  otros: ['Otros', '#ffe6de', '<rect class="f" x="3.500" y="3.500" width="7" height="7" rx="2.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="3.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="3.500"/><rect class="f" x="13.500" y="13.500" width="7" height="7" rx="2.500"/>'],
+  bizum: ['Bizum', '#ffcdbf', '<circle class="f" cx="12" cy="12" r="9"/><path d="M8 10h8l-2.500-2.500M16 14H8l2.500 2.500"/>'],
 };
 const SUBS = {
   compras: { carne: 'Carne y pescado', verdura: 'Verdura', fruta: 'Fruta', carbo: 'Carbohidratos', lacteos: 'Lácteos', comida: 'Otra comida', casa: 'Casa e higiene' },
   caprichos: { maqcomida: 'Máquina: comida', maqtonteria: 'Máquina: tonterías', maqbebida: 'Máquina: bebida', pasteleria: 'Pastelería', galletas: 'Galletas', super: 'Súper' },
   transporte: { bus: 'Bus', otro: 'Otro' },
   fijos: { cuota: 'Cuota', suscripcion: 'Suscripción', inversion: 'Inversión' },
-  otros: { digital: 'Compra digital', salir: 'Salir con amigos', otro: 'Otro' },
+  otros: { digital: 'Compra digital', salir: 'Salir con amigos', ropa: 'Ropa y deporte', estudios: 'Material de clase', otro: 'Otro' },
 };
 const MESES = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
 const DIAS_DE_CLASE = 175; // curso escolar, aproximado
@@ -31,7 +31,7 @@ function validar(d) {
   for (const [k, m] of Object.entries(d.months)) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(k) || !Number.isInteger(m.budget) || !Array.isArray(m.items)) return null;
     if (!m.items.every(i => Object.hasOwn(CATS, i.cat) && Number.isInteger(i.cents) && texto(i.id) && texto(i.name) && /^(\d{4}-\d\d-\d\d)?$/.test(i.date)
-      && (i.sub === undefined || texto(i.sub)) && (i.foto === undefined || texto(i.foto)))) return null;
+      && (i.sub === undefined || texto(i.sub)) && (i.foto === undefined || texto(i.foto)) && (i.comp === undefined || texto(i.comp)))) return null;
   }
   if (d.fijos !== undefined && !(Array.isArray(d.fijos) && d.fijos.every(f => texto(f.name) && Number.isInteger(f.cents) && (f.cada === 1 || f.cada === 3) && /^\d{4}-\d\d$/.test(f.desde)))) return null;
   if (d.meta !== undefined && !Number.isInteger(d.meta)) return null;
@@ -70,22 +70,30 @@ function crearMes(d, mes) {
   ponerFijos(d, mes);
 }
 
+// «fuera» no toca el presupuesto. «comp» es el nombre de algo que te devuelven: sale aparte y solo cuenta lo que te acaba costando.
 function totales(m) {
   const por = Object.fromEntries(Object.keys(CATS).map(k => [k, 0]));
-  let guardado = 0, bizums = 0, gastado = 0;
+  const grupos = new Map();
+  let guardado = 0, bizums = 0, gastado = 0, fuera = 0;
   for (const i of m.items) {
+    if (i.fuera) { if (!esBizum(i)) fuera += i.cents; continue; }
     if (esBizum(i)) bizums += i.cents; else gastado += i.cents;
-    if (i.sub === 'inversion') guardado += valor(i);
+    if (i.comp) {
+      const g = grupos.get(i.comp) ?? grupos.set(i.comp, { nombre: i.comp, pagado: 0, devuelto: 0, cuesta: 0, items: [] }).get(i.comp);
+      if (esBizum(i)) g.devuelto += i.cents; else g.pagado += i.cents;
+      g.cuesta += valor(i); g.items.push(i);
+    }
+    else if (i.sub === 'inversion') guardado += valor(i);
     else por[i.cat] += i.cat === 'bizum' ? i.cents : valor(i);
   }
-  return { por, guardado, bizums, gastado, queda: m.budget - gastado + bizums };
+  return { por, guardado, bizums, gastado, fuera, comp: [...grupos.values()], queda: m.budget - gastado + bizums };
 }
 
 // Tope de hoy: lo que queda (menos el colchón) entre los días que faltan de mes. Lo que no gastas se reparte solo.
 function topeHoy(m, meta, hoy) {
   const dias = new Date(+hoy.slice(0, 4), +hoy.slice(5, 7), 0).getDate() - +hoy.slice(8) + 1;
   // lo que te devuelven hoy no es para gastarlo hoy: se reparte entre los días que faltan
-  const deHoy = Math.max(0, sumar(m.items.filter(i => i.date === hoy && i.cat !== 'fijos')));
+  const deHoy = Math.max(0, sumar(m.items.filter(i => i.date === hoy && i.cat !== 'fijos' && !i.fuera)));
   const alDia = Math.max(0, Math.floor((totales(m).queda + deHoy - meta) / dias));
   return { alDia, dias, hoy: alDia - deHoy };
 }
@@ -97,4 +105,4 @@ function racha(d, hoy) {
   return Math.max(0, Math.round((Date.parse(hoy) - Date.parse(desde)) / 864e5));
 }
 
-if (typeof module !== 'undefined') module.exports = { CATS, SUBS, validar, completar, ponerFijos, crearMes, totales, topeHoy, racha };
+if (typeof module !== 'undefined') module.exports = { CATS, SUBS, MESES, validar, completar, ponerFijos, crearMes, totales, topeHoy, racha };

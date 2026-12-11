@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Cuentas</title>
-<meta name="theme-color" content="#eeede9">
+<meta name="theme-color" content="#e5e6e1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icono.png">
@@ -14,6 +14,7 @@
 </head>
 <body>
 <div id="techo" aria-hidden="true"></div>
+<div class="luces" aria-hidden="true"><i></i><i></i><i></i></div>
 
 <header>
   <h1><span id="mes"></span> <em id="anio"></em></h1>
@@ -27,10 +28,15 @@
 
 <nav aria-label="Principal">
   <i id="marca"></i>
-  <button data-tab="inicio">Inicio</button>
-  <button id="mas" aria-label="Apuntar gasto"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
-  <button data-tab="gastos">Gastos</button>
+  <button data-tab="inicio" aria-label="Inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M4 11.200a3 3 0 011.100-2.300l5-4.100a3 3 0 013.800 0l5 4.100a3 3 0 011.100 2.300v6.300a3 3 0 01-3 3H7a3 3 0 01-3-3z"/><path d="M9.500 16h5"/></svg></button>
+  <button data-tab="gastos" aria-label="Gastos"><svg viewBox="0 0 24 24" aria-hidden="true"><path class="f" d="M12 3.500a8.500 8.500 0 108.500 8.500H12z"/><path d="M15.500 3.800a8.500 8.500 0 014.700 4.700h-4.700z"/></svg></button>
+  <button id="mas" aria-label="Apuntar gasto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button data-tab="archivo" aria-label="Archivo"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.500" y="8" width="17" height="12.500" rx="4"/><path d="M6.500 4.800h11M9.500 13h5"/></svg></button>
+  <button data-tab="mas" aria-label="Más"><svg viewBox="0 0 24 24" aria-hidden="true"><rect class="f" x="3.500" y="3.500" width="7" height="7" rx="2.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="3.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="3.500"/><rect class="f" x="13.500" y="13.500" width="7" height="7" rx="2.500"/></svg></button>
 </nav>
+<input type="file" accept="image/*" id="foto-ticket" class="oculto" tabindex="-1" aria-hidden="true">
+<input type="file" accept="image/*" id="foto-captura" multiple class="oculto" tabindex="-1" aria-hidden="true">
+<input type="file" accept=".xlsx" id="excel" class="oculto" tabindex="-1" aria-hidden="true">
 
 <dialog id="hoja" aria-labelledby="hoja-titulo"></dialog>
 <p id="aviso" role="status"></p>

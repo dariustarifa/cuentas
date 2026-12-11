@@ -13,7 +13,9 @@ const svg = d => `<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`;
 const icono = k => `<span class="ico" style="--c:${CATS[k][1]}">${svg(CATS[k][2])}</span>`;
 const X = '<button class="redondo" data-accion="cerrar" aria-label="Cerrar">' + svg('<path d="M6 6l12 12M18 6L6 18"/>') + '</button>';
 const cabecera = t => `<div class="cab"><h2 id="hoja-titulo">${t}</h2>${X}</div>`;
-const CAMARA = '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.2"/>';
+const CAPTURA = '<rect class="f" x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="9" cy="9" r="1.600"/><path d="M4.500 17.500l4.700-4.200a2 2 0 012.600 0l2 1.700 1.700-1.500a2 2 0 012.600 0l2 1.700"/>';
+const FLECHA = '<path d="M9 5l7 7-7 7"/>';
+const CAMARA = '<path class="f" d="M3.500 10a3 3 0 013-3h1l1.300-2.100a1.500 1.500 0 011.300-.700h3.800a1.500 1.500 0 011.300.700L16.500 7h1a3 3 0 013 3v6.500a3 3 0 01-3 3h-11a3 3 0 01-3-3z"/><circle cx="12" cy="13" r="3.500"/>';
 
 // "1.234,50", "12.5", "3€" → céntimos (null si no es un número)
 function centimos(texto) {
@@ -43,6 +45,7 @@ preparar();
 
 let mes = datos.months[esteMes()] ? esteMes() : conDatos().pop() || esteMes();
 let tab = 'inicio', apunte = null, ticket = null;
+let ver = 'tipo', busca = '', filtro = 'todo', antesQueda = null;
 
 /* ---------- pantallas ---------- */
 function frenos(m) {
@@ -72,72 +75,197 @@ function vistaInicio(m) {
     </button>
     ${frenos(m)}
     <div class="acciones">
-      <button data-accion="ticket">${svg(CAMARA)}Ticket</button>
-      <button data-accion="bizum">${svg(CATS.bizum[2])}Bizum</button>
-      <button data-accion="ajustes">${svg('<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.4"/><circle cx="8" cy="17" r="2.4"/>')}Ajustes</button>
+      <button data-accion="ticket" aria-label="Leer un ticket">${svg(CAMARA)}</button>
+      <button data-accion="bizum" aria-label="Apuntar un Bizum">${svg(CATS.bizum[2])}</button>
+      <button data-accion="captura" aria-label="Guardar capturas">${svg(CAPTURA)}</button>
     </div>
-    <input type="file" accept="image/*" data-ticket class="oculto" tabindex="-1" aria-hidden="true">`;
+`;
 }
 
-const filaBarra = (attr, ico, nombre, cantidad, mayor) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
+const filaBarra = (attr, ico, nombre, cantidad, mayor, color) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra" style="--c:${color}"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
 
 function vistaGastos(m) {
   const t = totales(m);
   const cats = Object.keys(CATS).filter(k => k !== 'bizum' && t.por[k]).sort((a, b) => t.por[b] - t.por[a]);
   const mayor = Math.max(1, ...cats.map(k => t.por[k]));
-  const casa = sumar(m.items.filter(i => i.cat === 'compras' && i.sub === 'casa'));
+  const casa = sumar(m.items.filter(i => i.cat === 'compras' && i.sub === 'casa' && !i.comp && !i.fuera));
   const comida = t.por.compras - casa;
-  return `<div class="titulo"><h2>En qué se ha ido</h2></div>
+  const cabeza = `<div class="segmentos" role="group" aria-label="Cómo verlo">${[['tipo', 'Por tipo'], ['sitio', 'Por sitio'], ['dia', 'Día a día']].map(([k, n]) => `<button data-ver="${k}" aria-pressed="${ver === k}">${n}</button>`).join('')}</div>`;
+  if (ver === 'sitio') return `${cabeza}<ul class="lista">${sitios(m).map(([n, x]) => filaBarra(`data-sitio="${esc(n)}"`, icono(x.cat), `${esc(n)}${x.lista.length > 1 ? ` <em>×${x.lista.length}</em>` : ''}`, x.total, sitios(m)[0][1].total, CATS[x.cat][1])).join('') || '<li class="hueco">Todavía no has gastado nada.</li>'}</ul>`;
+  if (ver === 'dia') return `${cabeza}<input class="buscar" type="search" placeholder="Buscar un gasto" aria-label="Buscar un gasto" value="${esc(busca)}"><div id="dias">${diaADia(m)}</div>`;
+  return `${cabeza}
     <div class="versus vidrio"><span><small>Compra de comida</small><b class="num">${eur(comida)}</b></span><span><small>Antojos</small><b class="num rosa">${eur(t.por.caprichos)}</b></span></div>
-    <ul class="lista">${cats.map(k => filaBarra(`data-cat="${k}"`, icono(k), CATS[k][0], t.por[k], mayor)).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
-    ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor) : ''}</ul>
+    <ul class="lista">${cats.map(k => filaBarra(`data-cat="${k}"`, icono(k), CATS[k][0], t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
+    ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor, CATS.bizum[1]) : ''}</ul>
     ${t.guardado ? `<p class="nota voz">Además has invertido ${eur(t.guardado)}. Eso no es gasto.</p>` : ''}
-    ${t.bizums ? `<p class="nota voz">Te han devuelto ${eur(t.bizums)} en Bizums.</p>` : ''}
-    ${m.items.length ? '<button class="enlace centro" data-accion="todos">ver todos los apuntes</button>' : ''}`;
+    ${t.comp.length ? `<h3 class="dia"><span>Se compensan</span></h3><ul class="lista">${t.comp.map(g => `<li><button class="fila compensa" data-comp="${esc(g.nombre)}"><span><b>${esc(g.nombre)}</b><small>Pagaste ${eur(g.pagado)}, te dieron ${eur(g.devuelto)}</small></span><span class="num">${g.cuesta < 0 ? '+' : ''}${eur(Math.abs(g.cuesta))}</span></button></li>`).join('')}</ul>` : ''}
+    ${m.items.some(i => i.fuera) ? `<h3 class="dia"><span>Fuera del presupuesto</span><span class="num">${eur(t.fuera)}</span></h3><ul class="lista">${recientes(m.items.filter(i => i.fuera)).map(fila).join('')}</ul>` : ''}`;
+}
+
+// cuánto se va en cada sitio (sin lo que se compensa ni lo de fuera)
+function sitios(m) {
+  const por = new Map();
+  for (const i of m.items) {
+    if (esBizum(i) || i.comp || i.fuera || i.sub === 'inversion') continue;
+    const n = i.name || CATS[i.cat][0];
+    const x = por.get(n) ?? por.set(n, { total: 0, cat: i.cat, lista: [] }).get(n);
+    x.total += i.cents; x.lista.push(i);
+  }
+  for (const x of por.values()) x.cat = x.lista.reduce((a, b) => b.cents > a.cents ? b : a).cat;
+  return [...por].sort((a, b) => b[1].total - a[1].total);
+}
+
+function diaADia(m) {
+  const q = sinTildes(busca.trim());
+  const lista = recientes(m.items.filter(i => !q || sinTildes(`${i.name} ${nombreSub(i)} ${CATS[i.cat][0]} ${i.detalle ?? ''} ${i.cuenta ?? ''} ${i.comp ?? ''}`).includes(q)));
+  if (!lista.length) return `<p class="hueco">${q ? 'No hay nada con ese nombre.' : 'Todavía no has apuntado nada.'}</p>`;
+  const dias = [...new Set(lista.map(i => i.date))];
+  return dias.map(d => {
+    const suyos = lista.filter(i => i.date === d), n = sumar(suyos.filter(i => !i.fuera));
+    return `<h3 class="dia"><span>${fechaCorta(d) || 'Sin día'}</span><span class="num">${n < 0 ? '+' : ''}${eur(Math.abs(n))}</span></h3><ul class="lista">${suyos.map(fila).join('')}</ul>`;
+  }).join('');
+}
+
+/* ---------- archivo de tickets y capturas (la lista aquí, las imágenes en IndexedDB) ---------- */
+const ARCHIVO = 'cuentas-archivo';
+function archivo() {
+  let lista = [];
+  try { lista = JSON.parse(localStorage.getItem(ARCHIVO)) || []; } catch {}
+  // los tickets guardados antes de existir el archivo
+  for (const i of Object.values(datos.months).flatMap(m => m.items)) if (i.foto && !lista.some(a => a.id === i.foto)) lista.push({ id: i.foto, tipo: 'ticket', fecha: i.date });
+  return lista.sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+const ponerArchivo = lista => localStorage.setItem(ARCHIVO, JSON.stringify(lista));
+
+function vistaArchivo() {
+  const lista = archivo().filter(a => filtro === 'todo' || a.tipo === filtro);
+  return `<div class="subir">
+      <button data-accion="ticket" aria-label="Leer un ticket">${svg(CAMARA)}</button>
+      <button data-accion="captura" aria-label="Guardar capturas">${svg(CAPTURA)}</button>
+    </div>
+    <div class="segmentos" role="group" aria-label="Filtrar">${[['todo', 'Todo'], ['ticket', 'Tickets'], ['captura', 'Capturas']].map(([k, n]) => `<button data-filtro="${k}" aria-pressed="${filtro === k}">${n}</button>`).join('')}</div>
+    ${lista.length ? `<ul class="galeria">${lista.map(a => `<li><button data-doc="${esc(a.id)}" aria-label="${a.tipo === 'ticket' ? 'Ticket' : 'Captura'} ${fechaCorta(a.fecha)}"><img data-img="${esc(a.id)}" alt=""><span>${a.fecha ? `${+a.fecha.slice(8)} ${nombreMes(a.fecha.slice(0, 7)).slice(0, 3)}` : 'sin día'}</span></button></li>`).join('')}</ul>` : '<p class="hueco">Aquí se quedan tus tickets y capturas. No salen de tu móvil.</p>'}`;
+}
+
+let urls = [];
+function cargarMiniaturas() {
+  urls.forEach(URL.revokeObjectURL); urls = [];
+  document.querySelectorAll('[data-img]').forEach(async img => {
+    try { const b = await sacarFoto(img.dataset.img); if (b) { urls.push(img.src = URL.createObjectURL(b)); } } catch {}
+  });
+}
+
+async function guardarCapturas(archivos) {
+  const nuevas = [];
+  for (const a of archivos) {
+    try { const id = crypto.randomUUID(); await guardarFoto(id, await reducir(a)); nuevas.push({ id, tipo: 'captura', fecha: hoy() }); } catch {}
+  }
+  if (!nuevas.length) return avisar('No se pudo guardar');
+  ponerArchivo([...nuevas, ...archivo()]);
+  filtro = 'todo'; ir('archivo');
+  avisar(nuevas.length === 1 ? 'Captura guardada' : `${nuevas.length} capturas guardadas`);
+}
+
+async function verFoto(id) {
+  let blob;
+  try { blob = await sacarFoto(id); } catch {}
+  if (!blob) return avisar('La foto no está en este dispositivo');
+  const doc = archivo().find(a => a.id === id) ?? { id, tipo: 'ticket', fecha: '' };
+  const url = URL.createObjectURL(blob);
+  abrir(`${cabecera(doc.tipo === 'ticket' ? 'Ticket' : 'Captura')}
+    <label class="campo">Día <input type="date" data-fechadoc="${esc(id)}" value="${doc.fecha}"></label>
+    <img class="foto" src="${url}" alt="${doc.tipo === 'ticket' ? 'Foto del ticket' : 'Captura guardada'}">
+    <button class="peligro" data-accion="borrarfoto" data-foto="${esc(id)}">Borrar esta imagen</button>`);
+  $('.foto').onload = () => URL.revokeObjectURL(url);
+}
+
+/* ---------- menú ---------- */
+function vistaMas() {
+  const fila = (accion, color, dibujo, titulo) => `<li><button data-accion="${accion}"><span class="ico" style="--c:var(--${color})">${svg(dibujo)}</span><b>${titulo}</b>${svg(FLECHA)}</button></li>`;
+  return `<ul class="menu">
+    ${fila('presupuesto', 'sol', '<rect class="f" x="3.500" y="6" width="17" height="13.500" rx="4"/><path d="M6 6l9-2.500 1 2.500M16 13h.01"/>', 'Presupuesto')}
+    ${fila('fijos', 'lila', CATS.fijos[2], 'Gastos fijos')}
+    ${fila('subir', 'sol', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 15V4M7.500 8L12 3.500 16.500 8"/>', 'Subir Excel')}
+    ${fila('excel', 'menta', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 3.500v11M7.500 10.500L12 15l4.500-4.500"/>', 'Descargar Excel')}
+    ${fila('copias', 'cielo', '<path class="f" d="M12 3.500l7.500 3v5c0 4.500-3 7.700-7.500 9-4.500-1.300-7.500-4.500-7.500-9v-5z"/><path d="M8.8 12l2.300 2.300 4.200-4.300"/>', 'Copia de seguridad')}
+  </ul>`;
 }
 
 function vistaVacia() {
   return `<section class="vacio vidrio">
     <h2>Empezamos ${nombreMes(mes)}</h2>
-    <p class="voz">${conDatos().length ? 'Con tus gastos fijos ya puestos.' : 'De cero, o con tu copia.'}</p>
+    <p class="voz">${conDatos().length ? 'Con tus gastos fijos ya puestos.' : 'De cero, o con tu Excel.'}</p>
     <button class="principal" data-accion="empezar">Empezar</button>
-    <label class="secundario">Traer mi copia<input type="file" accept=".json,application/json" data-importar class="oculto"></label>
+    <button class="secundario" data-accion="subir">Subir mi Excel</button>
+    <label class="secundario">Traer una copia<input type="file" accept=".json,application/json" data-importar class="oculto"></label>
   </section>`;
 }
 
 function pintar() {
   const m = datos.months[mes];
-  $('#mes').textContent = MESES[+mes.slice(5) - 1];
-  $('#anio').textContent = mes.slice(2, 4);
-  $('#vista').innerHTML = !m ? vistaVacia() : tab === 'inicio' ? vistaInicio(m) : vistaGastos(m);
+  const seccion = { archivo: 'Archivo', mas: 'Más' }[tab];
+  $('#mes').textContent = seccion ?? MESES[+mes.slice(5) - 1];
+  $('#anio').textContent = seccion ? '' : mes.slice(2, 4);
+  $('.meses').style.visibility = seccion ? 'hidden' : '';
+  $('#vista').innerHTML = tab === 'archivo' ? vistaArchivo() : tab === 'mas' ? vistaMas() : !m ? vistaVacia() : tab === 'inicio' ? vistaInicio(m) : vistaGastos(m);
   $('nav').dataset.en = tab;
+  if (tab === 'archivo') cargarMiniaturas();
+  if (tab === 'inicio' && m) contar(totales(m).queda);
   document.querySelectorAll('nav [data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 }
 
+// la cifra grande corre desde lo que había hasta lo que queda
+function contar(hasta) {
+  const desde = antesQueda ?? 0;
+  antesQueda = hasta;
+  const el = $('.cifra');
+  if (!el || desde === hasta || matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return;
+  const poner = v => { const [e, d] = fmt(Math.abs(v)).split(','); el.innerHTML = `${e}<small>,${d} €</small>`; };
+  const t0 = performance.now();
+  poner(desde);
+  requestAnimationFrame(function paso(t) {
+    const p = Math.min(1, Math.max(0, (t - t0) / 700));
+    poner(Math.round(desde + (hasta - desde) * (1 - (1 - p) ** 3)));
+    if (p < 1 && el.isConnected) requestAnimationFrame(paso);
+  });
+}
+
+// vuelve a lanzar la entrada de las piezas de la pantalla
+let tEntra;
+function animar() {
+  const v = $('#vista');
+  v.classList.remove('entra'); void v.offsetWidth; v.classList.add('entra');
+  clearTimeout(tEntra); tEntra = setTimeout(() => v.classList.remove('entra'), 1100);
+}
+function ir(donde) { tab = donde; if (tab === 'inicio') antesQueda = null; scrollTo(0, 0); pintar(); animar(); }
+
 /* ---------- hojas ---------- */
+let tCierre;
 function abrir(html) {
   const h = $('#hoja');
+  clearTimeout(tCierre); h.classList.remove('baja');
   h.innerHTML = html;
   if (!h.open) h.showModal();
   h.scrollTop = 0;
 }
-const cerrar = () => $('#hoja').close();
+function cerrar() {
+  const h = $('#hoja');
+  h.classList.add('baja');
+  clearTimeout(tCierre);
+  tCierre = setTimeout(() => { h.close(); h.classList.remove('baja'); }, 200);
+}
 
 const nombreSub = i => SUBS[i.cat]?.[i.sub] ?? '';
 const recientes = lista => lista.slice().reverse().sort((a, b) => b.date.localeCompare(a.date));
 const fechaCorta = f => f ? `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1].toLowerCase()}` : '';
 const fila = i => {
   const titulo = i.name || nombreSub(i) || CATS[i.cat][0];
-  const sub = [esBizum(i) ? 'Bizum recibido' : i.envio ? 'Bizum enviado' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.name ? nombreSub(i) : '', fechaCorta(i.date)].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
+  const sub = [i.fuera ? 'Fuera' : '', esBizum(i) ? 'Te devuelven' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', fechaCorta(i.date), i.cuenta ?? ''].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
   return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${icono(esBizum(i) ? 'bizum' : i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
-function hojaLista(titulo, lista) {
-  abrir(`${cabecera(titulo)}<ul class="lista">${recientes(lista).map(fila).join('')}</ul>`);
-}
-
 function hojaCategoria(k) {
-  const lista = datos.months[mes].items.filter(i => k === 'bizum' ? i.cat === 'bizum' : i.cat === k);
+  const lista = datos.months[mes].items.filter(i => !i.comp && !i.fuera && (k === 'bizum' ? i.cat === 'bizum' : i.cat === k));
   const grupos = Object.entries(SUBS[k] ?? {}).map(([s, n]) => [n, sumar(lista.filter(i => i.sub === s))]).filter(g => g[1]);
   const sin = sumar(lista.filter(i => !SUBS[k]?.[i.sub]));
   if (grupos.length && sin) grupos.push(['Sin detallar', sin]);
@@ -145,6 +273,10 @@ function hojaCategoria(k) {
   abrir(`${cabecera(CATS[k][0])}
     ${grupos.length ? `<ul class="reparto">${grupos.sort((a, b) => b[1] - a[1]).map(([n, v]) => `<li><span>${n}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></li>`).join('')}</ul>` : ''}
     <ul class="lista">${recientes(lista).map(fila).join('')}</ul>`);
+}
+
+function hojaGrupo(titulo, lista) {
+  abrir(`${cabecera(esc(titulo))}<ul class="lista">${recientes(lista).map(fila).join('')}</ul>`);
 }
 
 /* ---------- apuntar ---------- */
@@ -159,10 +291,12 @@ function hojaApunte(item, cat) {
     sentido: bizum && item ? (item.envio ? 'enviado' : 'recibido') : '',
     texto: item ? enCampo(item.cents) : '',
     directo: bizum, // abierto como Bizum: no hace falta elegir tipo
+    fuera: item?.fuera === true,
   };
   const fecha = item ? item.date : (mes === esteMes() ? hoy() : '');
   abrir(`${cabecera('Cambiar')}
     <output class="importe num" aria-live="polite"></output>
+    ${item?.detalle ? `<p class="origen"><b>${esc(item.cuenta ?? 'Del banco')}</b>${esc(item.detalle)}</p>` : ''}
     <div class="tipos" role="group" aria-label="Tipo">${Object.keys(CATS).map(k => `<button data-tipo="${k}">${icono(k)}${CATS[k][0]}</button>`).join('')}</div>
     <div class="sentido" role="group" aria-label="Sentido del Bizum"><button data-sentido="enviado">Lo he enviado</button><button data-sentido="recibido">Me lo han enviado</button></div>
     <div class="subs"></div>
@@ -171,6 +305,8 @@ function hojaApunte(item, cat) {
     <details class="extra"><summary>añadir nota o cambiar día</summary>
       <label class="campo">Nota <input id="nota" maxlength="60" autocomplete="off" value="${esc(item?.name ?? '')}"></label>
       <label class="campo">Día <input id="dia" type="date" value="${fecha}"></label>
+      <label class="campo">Grupo <input id="comp" maxlength="40" autocomplete="off" placeholder="si te lo compensan" value="${esc(item?.comp ?? '')}"></label>
+      <button class="chip" data-fuera aria-pressed="${apunte.fuera}">Fuera del presupuesto</button>
     </details>
     <button class="principal" data-accion="guardar"></button>
     ${item?.foto ? '<button class="enlace centro" data-accion="verfoto">ver la foto del ticket</button>' : ''}
@@ -189,6 +325,8 @@ function refrescarApunte() {
   const o = $('.importe');
   o.innerHTML = `${apunte.texto || '0'}<small>€</small>`;
   o.classList.toggle('cero', !apunte.texto);
+  if (o.dataset.antes !== undefined && o.dataset.antes !== apunte.texto) { o.classList.remove('pulso'); void o.offsetWidth; o.classList.add('pulso'); }
+  o.dataset.antes = apunte.texto;
   document.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipo === apunte.cat));
   const bizum = apunte.cat === 'bizum';
   $('#hoja-titulo').textContent = apunte.item ? 'Cambiar' : !bizum ? 'Has gastado' : apunte.sentido === 'enviado' ? 'Has enviado' : apunte.sentido === 'recibido' ? 'Te han enviado' : 'Bizum';
@@ -227,6 +365,10 @@ function guardarApunte() {
   else if (bizum) nuevo.bizum = true;
   else if (SUBS[nuevo.cat]?.[apunte.sub]) nuevo.sub = apunte.sub;
   if (item?.foto) nuevo.foto = item.foto;
+  if (item?.cuenta) nuevo.cuenta = item.cuenta;
+  if (item?.detalle) nuevo.detalle = item.detalle;
+  if ($('#comp').value.trim()) nuevo.comp = $('#comp').value.trim();
+  if (apunte.fuera) nuevo.fuera = true;
   const destino = nuevo.date ? nuevo.date.slice(0, 7) : mes; // si el día es de otro mes, va a ese mes
   if (!datos.months[destino]) datos.months[destino] = { budget: datos.months[mes].budget, items: [] };
   const lista = datos.months[destino].items;
@@ -306,30 +448,25 @@ async function guardarTicket() {
   if (!datos.months[destino]) datos.months[destino] = { budget: datos.months[mes].budget, items: [] };
   datos.months[destino].items.push(...nuevos);
   guardar();
+  ponerArchivo([{ id: foto, tipo: 'ticket', fecha }, ...archivo().filter(a => a.id !== foto)]);
   ticket = null; cerrar(); URL.revokeObjectURL(url);
   mes = destino; tab = 'inicio'; scrollTo(0, 0); pintar();
   avisar(c.antojos ? `Guardado. ${eur(c.antojos)} eran antojos` : 'Guardado. Ni un antojo');
   try { await guardarFoto(foto, blob); } catch { avisar('Apuntado, pero la foto no se pudo guardar'); }
 }
 
-async function verFoto(id) {
-  let blob;
-  try { blob = await sacarFoto(id); } catch {}
-  if (!blob) return avisar('La foto no está en este dispositivo');
-  const url = URL.createObjectURL(blob);
-  abrir(`${cabecera('Tu ticket')}<img class="foto" src="${url}" alt="Foto del ticket">`);
-  $('.foto').onload = () => URL.revokeObjectURL(url);
-}
-
 /* ---------- ajustes ---------- */
-function hojaAjustes() {
+function hojaPresupuesto() {
   const m = datos.months[mes];
   const cantidad = (id, titulo, v) => `<section><label for="${id}"><h2>${titulo}</h2></label><div class="presu"><input id="${id}" inputmode="decimal" value="${fmt(v)}"><b>€</b></div></section>`;
-  abrir(`${cabecera('Ajustes')}
-    <button class="principal" data-accion="excel">Descargar mi Excel</button>
-    ${m ? cantidad('presu', `Presupuesto de ${nombreMes(mes)}`, m.budget) : ''}
-    ${cantidad('meta', 'Colchón de cada mes', datos.meta)}
-    <section><h2>Tus fijos</h2><p>Se apuntan solos al empezar cada mes. Los trimestrales, cada tres.</p>
+  abrir(`${cabecera('Presupuesto')}
+    ${m ? cantidad('presu', `Para ${nombreMes(mes)}`, m.budget) : ''}
+    ${cantidad('meta', 'Colchón de cada mes', datos.meta)}`);
+}
+function hojaFijos() {
+  const m = datos.months[mes];
+  abrir(`${cabecera('Gastos fijos')}
+    <section><p>Se apuntan solos al empezar cada mes. Los trimestrales, cada tres.</p>
       <ul class="fijos">${(datos.fijos ?? []).map((f, n) => `<li data-f="${n}">
         <input data-campo="name" aria-label="Nombre" value="${esc(f.name)}" maxlength="40">
         <input data-campo="cents" aria-label="Importe" inputmode="decimal" placeholder="cuánto" value="${f.cents ? enCampo(f.cents) : ''}">
@@ -338,14 +475,17 @@ function hojaAjustes() {
         ${f.cada === 3 ? `<label class="campo">Toca en <input data-campo="desde" type="month" value="${f.desde}"></label>` : ''}
       </li>`).join('')}</ul>
       <div class="botones"><button class="secundario" data-accion="nuevofijo">Añadir fijo</button>${m ? `<button class="secundario" data-accion="fijosya">Apuntar los que faltan en ${nombreMes(mes)}</button>` : ''}</div>
-    </section>
-    <section><h2>Copia de seguridad</h2><p>Tus cuentas se guardan solo en este dispositivo. La copia no lleva las fotos.</p><div class="botones">
+    </section>`);
+}
+function hojaCopias() {
+  abrir(`${cabecera('Copia de seguridad')}
+    <section><p>Tus cuentas se guardan solo en este dispositivo. La copia no lleva las fotos.</p><div class="botones">
       <button class="principal" data-accion="copia">Guardar copia</button>
       <label class="secundario">Traer copia<input type="file" accept=".json,application/json" data-importar class="oculto"></label>
     </div></section>`);
 }
 // repinta ajustes sin perder el sitio
-function reajustes() { const y = $('#hoja').scrollTop; hojaAjustes(); $('#hoja').scrollTop = y; }
+function reajustes() { const y = $('#hoja').scrollTop; hojaFijos(); $('#hoja').scrollTop = y; pintar(); }
 
 async function entregar(contenido, nombre, tipo) {
   const archivo = new File([contenido], nombre, { type: tipo });
@@ -366,15 +506,27 @@ const ACCIONES = {
   cerrar,
   guardar: guardarApunte,
   bizum: () => hojaApunte(null, 'bizum'),
-  ajustes: hojaAjustes,
-  ticket: () => $('[data-ticket]').click(),
-  todos: () => hojaLista('Todo el mes', datos.months[mes].items),
+  presupuesto: hojaPresupuesto,
+  fijos: hojaFijos,
+  copias: hojaCopias,
+  ticket: () => $('#foto-ticket').click(),
+  captura: () => $('#foto-captura').click(),
+  subir: () => $('#excel').click(),
+  borrarfoto: async b => { // dos toques: el primero pregunta
+    if (!b.dataset.seguro) { b.dataset.seguro = 1; return b.textContent = 'Toca otra vez para borrarla'; }
+    const id = b.dataset.foto;
+    ponerArchivo(archivo().filter(a => a.id !== id));
+    Object.values(datos.months).forEach(m => m.items.forEach(i => { if (i.foto === id) delete i.foto; }));
+    ponerArchivo(archivo().filter(a => a.id !== id));
+    guardar(); cerrar(); pintar(); avisar('Imagen borrada');
+    try { await quitarFoto(id); } catch {}
+  },
   excel: () => {
     entregar(crearExcel(datos), `cuentas-${hoy()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     avisar('Creando tu Excel');
   },
   copia: () => entregar(JSON.stringify(datos), `cuentas-${hoy()}.json`, 'application/json'),
-  empezar: () => { crearMes(datos, mes); guardar(); tab = 'inicio'; pintar(); },
+  empezar: () => { crearMes(datos, mes); guardar(); ir('inicio'); },
   verfoto: () => verFoto(apunte.item.foto),
   linea: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: false }); repintarTicket(); },
   antojo: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: true }); repintarTicket(); },
@@ -396,10 +548,16 @@ document.addEventListener('click', e => {
   if (!b) return;
   const d = b.dataset;
   if (b.id === 'mas') hojaApunte(null);
-  else if (d.tab) { if (d.tab !== tab) { tab = d.tab; scrollTo(0, 0); pintar(); } }
+  else if (d.tab) { if (d.tab !== tab) ir(d.tab); }
+  else if (d.ver) { ver = d.ver; busca = ''; pintar(); animar(); }
+  else if (b.hasAttribute('data-fuera')) { apunte.fuera = !apunte.fuera; b.setAttribute('aria-pressed', apunte.fuera); }
+  else if (d.sitio) hojaGrupo(d.sitio, sitios(datos.months[mes]).find(x => x[0] === d.sitio)[1].lista);
+  else if (d.comp) hojaGrupo(d.comp, datos.months[mes].items.filter(i => i.comp === d.comp));
+  else if (d.filtro) { filtro = d.filtro; pintar(); animar(); }
+  else if (d.doc) verFoto(d.doc);
   else if (d.mes) {
     mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + +d.mes, 1)).toISOString().slice(0, 7);
-    pintar();
+    ir(tab);
   }
   else if (d.tecla) teclear(d.tecla);
   else if (d.tipo) { if (d.tipo !== apunte.cat) apunte.sub = ''; apunte.cat = d.tipo; refrescarApunte(); }
@@ -430,6 +588,7 @@ document.addEventListener('keydown', e => {
 
 document.addEventListener('input', e => {
   const el = e.target;
+  if (el.matches('.buscar')) { busca = el.value; return $('#dias').innerHTML = diaADia(datos.months[mes]); }
   if (!ticket) return;
   if (el.dataset.t) ticket[el.dataset.t] = el.value;
   else if (el.dataset.l) ticket.lineas[el.closest('[data-n]').dataset.n][el.dataset.l] = el.value;
@@ -457,27 +616,30 @@ document.addEventListener('change', async e => {
     }
     guardar();
   }
-  if (el.matches('[data-ticket]') && el.files[0]) { const a = el.files[0]; el.value = ''; nuevoTicket(a); }
-  if (el.matches('[data-importar]') && el.files[0]) {
+  if (el.id === 'foto-ticket' && el.files[0]) { const a = el.files[0]; el.value = ''; nuevoTicket(a); }
+  if (el.id === 'foto-captura' && el.files[0]) { const a = [...el.files]; el.value = ''; guardarCapturas(a); }
+  if (el.dataset.fechadoc) { const lista = archivo(); lista.find(a => a.id === el.dataset.fechadoc).fecha = el.value; ponerArchivo(lista); pintar(); }
+  if ((el.matches('[data-importar]') || el.id === 'excel') && el.files[0]) {
+    const esExcel = el.id === 'excel';
     let d = null;
-    try { d = validar(JSON.parse(await el.files[0].text())); } catch {}
+    try { d = esExcel ? await leerExcel(new Uint8Array(await el.files[0].arrayBuffer())) : validar(JSON.parse(await el.files[0].text())); } catch {}
     el.value = '';
-    if (!d) return avisar('Ese archivo no es una copia de Cuentas');
+    if (!d) return avisar(esExcel ? 'Ese Excel no es de Cuentas' : 'Ese archivo no es una copia de Cuentas');
     const pisa = Object.keys(d.months).filter(k => datos.months[k]?.items.some(i => i.cat !== 'fijos')).length;
     if (pisa && !confirm(`La copia sustituye ${pisa === 1 ? 'un mes que ya tienes' : `${pisa} meses que ya tienes`}. ¿Seguir?`)) return;
     Object.assign(datos.months, d.months);
     if (d.fijos) datos.fijos = d.fijos;
     if (d.meta !== undefined) datos.meta = d.meta;
-    preparar(); cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); tab = 'inicio'; pintar(); avisar('Cuentas traídas');
+    preparar(); if ($('#hoja').open) cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); ir('inicio'); const n = Object.keys(d.months).length; avisar(n === 1 ? 'Un mes actualizado' : `${n} meses actualizados`);
   }
 });
 
-pintar();
+ir('inicio');
 
 /* ---------- vibración al tocar ---------- */
 // iPhone: Safari solo vibra si el dedo cambia un interruptor de verdad (iOS 18+). Va invisible encima de cada botón pequeño.
 if (matchMedia('(pointer: coarse)').matches) {
-  const BOTONES = '.teclado button, .tipos button, .chip, .sentido button, .acciones button, nav button, .principal:not(label), button.secundario, .redondo';
+  const BOTONES = '.teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace';
   const poner = () => document.querySelectorAll(BOTONES).forEach(b => {
     if (b.querySelector(':scope > .toque')) return;
     const s = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'toque', tabIndex: -1 });

@@ -1,81 +1,95 @@
-// Crea un .xlsx sin librerías: una hoja por mes con la misma forma que la tabla original
-// (con sus fórmulas), una hoja «Comida» y antojos por grupos, y una «Detalle» con cada apunte.
+// El Excel de Cuentas, sin librerías. La hoja «Movimientos» es la buena: la app la vuelve a leer.
+// Las demás se calculan solas con fórmulas a partir de ella.
+const M_ = typeof module !== 'undefined' ? require('./modelo.js') : null;
+const modelo = () => M_ ?? { CATS, SUBS, MESES, totales, validar };
+
+const COLUMNAS = ['Mes', 'Día', 'Tipo', 'Categoría', 'Detalle', 'Concepto', 'Importe', 'Se compensa con', 'Fuera del presupuesto', 'Cuenta', 'Descripción del banco', 'Id'];
+const esDevolucion = i => i.bizum === true || i.cat === 'bizum';
+
 function crearExcel(datos) {
-  const MESES = 'Enero Febrero Marzo Abril Mayo Junio Julio Agosto Septiembre Octubre Noviembre Diciembre'.split(' ');
-  const COLUMNAS = [['B', 'fijos', 'Gastos fijos'], ['C', 'imprevistos', 'Imprevistos'], ['D', 'compras', 'Compras'], ['E', 'caprichos', 'Caprichos'],
-    ['F', 'restaurante', 'Restaurante'], ['G', 'transporte', 'Transporte'], ['H', 'otros', 'Gastos restantes'], ['J', 'bizum', 'BIZUMS']];
-  const TIPO = Object.fromEntries(COLUMNAS.map(c => [c[1], c[1] === 'bizum' ? 'Bizum recibido' : c[2]]));
-  const subs = typeof SUBS !== 'undefined' ? SUBS : require('./modelo.js').SUBS;
-  const esBizum = i => i.bizum === true || i.cat === 'bizum';
-  const deColumna = (items, cat) => items.filter(i => cat === 'bizum' ? esBizum(i) : i.cat === cat && !esBizum(i));
-  // estilos (índices de styles.xml)
+  const { CATS, SUBS, MESES, totales } = modelo();
   const NEGRITA = 1, EURO = 2, EURO_N = 3, CABECERA = 4, TITULO = 5, DESTACADO = 6, FECHA = 7;
-
   const xml = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
-  const texto = (ref, v, s = 0) => `<c r="${ref}" t="inlineStr" s="${s}"><is><t>${xml(v)}</t></is></c>`;
-  const numero = (ref, v, s = EURO) => `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
-  const formula = (ref, f, v, s = EURO_N) => `<c r="${ref}" s="${s}"><f>${f}</f><v>${v}</v></c>`;
-  const hoja = (anchos, filas) => `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols>${anchos.map((a, i) => `<col min="${i + 1}" max="${i + 1}" width="${a}" customWidth="1"/>`).join('')}</cols><sheetData>${Object.keys(filas).sort((a, b) => a - b).map(n => `<row r="${n}">${filas[n].join('')}</row>`).join('')}</sheetData></worksheet>`;
+  const letra = n => String.fromCharCode(65 + n);
+  const texto = (v, s = 0) => ref => `<c r="${ref}" t="inlineStr" s="${s}"><is><t>${xml(v)}</t></is></c>`;
+  const numero = (v, s = EURO) => ref => `<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+  const formula = (f, v, s = EURO) => ref => `<c r="${ref}" s="${s}"><f>${xml(f)}</f><v>${v}</v></c>`;
+  // filas: lista de listas de celdas (null = hueco)
+  const hoja = (anchos, filas, filtro) => `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${anchos.map((a, i) => `<col min="${i + 1}" max="${i + 1}" width="${a}" customWidth="1"/>`).join('')}</cols><sheetData>${filas.map((f, n) => `<row r="${n + 1}">${f.map((c, i) => c ? c(letra(i) + (n + 1)) : '').join('')}</row>`).join('')}</sheetData>${filtro ? `<autoFilter ref="A1:${letra(anchos.length - 1)}${filas.length}"/>` : ''}</worksheet>`;
+  const cabeza = nombres => nombres.map(n => texto(n, CABECERA));
 
-  const meses = Object.keys(datos.months).sort();
-  const hojas = meses.map(k => {
-    const m = datos.months[k], nombre = `${MESES[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
-    const listas = COLUMNAS.map(([, cat]) => deColumna(m.items, cat));
-    const n = Math.max(1, ...listas.map(l => l.length));
-    const ultima = 3 + n, rotulo = ultima + 2, total = ultima + 3;
-    const filas = {};
-    filas[3] = COLUMNAS.map(([col, , t]) => texto(col + 3, t, CABECERA));
-    for (let f = 0; f < n; f++) {
-      const r = f + 4;
-      filas[r] = [];
-      if (listas[0][f]?.name) filas[r].push(texto('A' + r, listas[0][f].name, NEGRITA));
-      COLUMNAS.forEach(([col], c) => { if (listas[c][f]) filas[r].push(numero(col + r, listas[c][f].cents / 100)); });
-    }
-    const sumas = listas.map(l => l.reduce((s, i) => s + i.cents, 0));
-    const bruto = sumas.slice(0, 7).reduce((a, b) => a + b, 0), real = bruto - sumas[7];
-    filas[rotulo] = [texto('I' + rotulo, 'TOTAL', CABECERA), texto('J' + rotulo, 'TOTAL REAL', CABECERA)];
-    filas[total] = COLUMNAS.slice(0, 7).map(([col], c) => formula(col + total, `SUM(${col}4:${col}${ultima})`, sumas[c] / 100));
-    filas[total].push(formula('I' + total, `SUM(B${total}:H${total})`, bruto / 100), formula('J' + total, `I${total}-SUM(J4:J${ultima})`, real / 100, DESTACADO));
-    filas[1] = [texto('A1', `Mes de ${nombre}.`, TITULO), numero('C1', m.budget / 100, EURO_N), texto('D1', 'PRESUPUESTO RESTANTE', NEGRITA), formula('E1', `C1-J${total}`, (m.budget - real) / 100, DESTACADO)];
-    return [nombre, hoja([22, 15, 15, 25, 15, 15, 15, 18, 15, 15], filas)];
-  });
+  const claves = Object.keys(datos.months).sort();
+  const nombreMes = k => `${MESES[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
+  const todos = claves.flatMap(k => datos.months[k].items.slice().sort((a, b) => a.date.localeCompare(b.date)).map(i => [k, i]));
 
-  // Comida por grupos y antojos, un mes por columna
-  const nombreCorto = k => `${MESES[+k.slice(5) - 1]} ${k.slice(0, 4)}`;
-  const letra = n => (n >= 26 ? letra(Math.floor(n / 26) - 1) : '') + String.fromCharCode(65 + n % 26);
-  const grupos = [...Object.entries(subs.compras).map(([k, n]) => [n, i => i.cat === 'compras' && i.sub === k]),
-    ['Compra sin detallar', i => i.cat === 'compras' && !subs.compras[i.sub]],
-    ...Object.entries(subs.caprichos).map(([k, n]) => [`Antojo · ${n}`, i => i.cat === 'caprichos' && i.sub === k]),
-    ['Antojo · sin detallar', i => i.cat === 'caprichos' && !subs.caprichos[i.sub]]];
-  const comida = { 1: [texto('A1', 'En qué', CABECERA), ...meses.map((k, c) => texto(letra(c + 1) + 1, nombreCorto(k), CABECERA))] };
-  const importe = (k, filtro) => datos.months[k].items.filter(i => filtro(i)).reduce((s, i) => s + (esBizum(i) ? -i.cents : i.cents), 0);
-  grupos.forEach(([n, filtro], f) => { comida[f + 2] = [texto('A' + (f + 2), n, NEGRITA), ...meses.map((k, c) => numero(letra(c + 1) + (f + 2), importe(k, filtro) / 100))]; });
-  const fin = grupos.length + 1;
-  comida[fin + 1] = [texto('A' + (fin + 1), 'TOTAL', CABECERA), ...meses.map((k, c) => formula(letra(c + 1) + (fin + 1), `SUM(${letra(c + 1)}2:${letra(c + 1)}${fin})`, importe(k, i => i.cat === 'compras' || i.cat === 'caprichos') / 100, DESTACADO))];
-  hojas.push(['Comida y antojos', hoja([28, ...meses.map(() => 17)], comida)]);
+  const movimientos = [cabeza(COLUMNAS), ...todos.map(([k, i]) => [
+    texto(k),
+    i.date ? numero(Date.parse(i.date) / 864e5 + 25569, FECHA) : null,
+    texto(esDevolucion(i) ? 'Te devuelven' : i.envio ? 'Bizum enviado' : 'Gasto'),
+    texto(CATS[i.cat][0]),
+    texto(SUBS[i.cat]?.[i.sub] ?? ''),
+    texto(i.name),
+    numero((esDevolucion(i) ? -i.cents : i.cents) / 100),
+    i.comp ? texto(i.comp) : null,
+    i.fuera ? texto('Sí') : null,
+    texto(i.cuenta ?? ''),
+    texto(i.detalle ?? ''),
+    texto(i.id),
+  ])];
+  const fin = Math.max(2, movimientos.length);
+  const col = c => `Movimientos!$${c}$2:$${c}$${fin}`;
 
-  const detalle = { 1: ['Mes', 'Día', 'Tipo', 'Subtipo', 'Concepto', 'Importe'].map((t, i) => texto('ABCDEF'[i] + 1, t, CABECERA)) };
-  let r = 1, suma = 0;
-  meses.forEach(k => datos.months[k].items.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(i => {
-    r++;
-    const v = esBizum(i) ? -i.cents : i.cents; // el Bizum resta, así la suma es el total real
-    suma += v;
-    detalle[r] = [texto('A' + r, nombreCorto(k)),
-      i.date ? numero('B' + r, Date.parse(i.date) / 864e5 + 25569, FECHA) : texto('B' + r, ''),
-      texto('C' + r, esBizum(i) ? 'Bizum recibido' : TIPO[i.cat]),
-      texto('D' + r, esBizum(i) ? (i.cat === 'bizum' ? '' : TIPO[i.cat]) : i.envio ? 'Bizum enviado' : subs[i.cat]?.[i.sub] ?? ''),
-      texto('E' + r, i.name), numero('F' + r, v / 100)];
-  }));
-  detalle[r + 2] = [texto('E' + (r + 2), 'TOTAL REAL', CABECERA), formula('F' + (r + 2), `SUM(F2:F${r + 1})`, suma / 100, DESTACADO)];
-  hojas.push(['Detalle', hoja([18, 13, 20, 22, 30, 15], detalle)]);
+  // Resumen: un mes por columna
+  const t = claves.map(k => totales(datos.months[k]));
+  const resumen = [[texto('Resumen', CABECERA), ...claves.map(k => texto(nombreMes(k), CABECERA))]];
+  const fila = (nombre, celdas, estilo = NEGRITA) => resumen.push([texto(nombre, estilo), ...claves.map((k, c) => celdas(k, c, letra(c + 1)))]);
+  fila('Presupuesto', (k, c) => formula(`SUMIFS(Meses!$B:$B,Meses!$A:$A,"${k}")`, datos.months[k].budget / 100));
+  fila('Gastado', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('I')},"<>Sí")`, (datos.months[k].budget - t[c].queda) / 100));
+  fila('Te queda', (k, c, l) => formula(`${l}2-${l}3`, t[c].queda / 100, DESTACADO));
+  resumen.push([]);
+  resumen.push([texto('En qué se va', CABECERA)]);
+  const cats = Object.keys(CATS).filter(c => c !== 'bizum');
+  const primera = resumen.length + 1;
+  cats.forEach(cat => fila(CATS[cat][0], (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('D')},"${CATS[cat][0]}",${col('H')},"",${col('I')},"<>Sí",${col('E')},"<>Inversión")`, t[c].por[cat] / 100), 0));
+  const ultima = resumen.length;
+  fila('Lo que se compensa (lo que te cuesta)', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('H')},"?*",${col('I')},"<>Sí")`, t[c].comp.reduce((s, g) => s + g.cuesta, 0) / 100), 0);
+  fila('Invertido (no es gasto)', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('E')},"Inversión",${col('H')},"")`, t[c].guardado / 100), 0);
+  resumen.push([]);
+  fila('Fuera del presupuesto', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('I')},"Sí",${col('G')},">0")`, t[c].fuera / 100));
+
+  const compensan = [cabeza(['Mes', 'Qué', 'Pagaste', 'Te devolvieron', 'Te cuesta']),
+    ...claves.flatMap((k, c) => t[c].comp.map(g => [texto(nombreMes(k)), texto(g.nombre, NEGRITA), numero(g.pagado / 100), numero(g.devuelto / 100), numero(g.cuesta / 100, EURO_N)]))];
+
+  const sitios = [cabeza(['Mes', 'Dónde', 'Veces', 'Total']),
+    ...claves.flatMap(k => {
+      const m = new Map();
+      for (const i of datos.months[k].items) if (!esDevolucion(i) && !i.fuera && !i.comp && i.sub !== 'inversion') {
+        const s = m.get(i.name) ?? [0, 0];
+        m.set(i.name, [s[0] + 1, s[1] + i.cents]);
+      }
+      return [...m].sort((a, b) => b[1][1] - a[1][1]).map(([n, [veces, total]]) => [texto(nombreMes(k)), texto(n), numero(veces, 0), numero(total / 100)]);
+    })];
+
+  const meses = [cabeza(['Mes', 'Presupuesto', 'Colchón']), ...claves.map((k, c) => [texto(k), numero(datos.months[k].budget / 100), c ? null : numero((datos.meta ?? 0) / 100)])];
+  const fijos = [cabeza(['Gasto fijo', 'Importe', 'Cada cuántos meses', 'Desde', 'Detalle']),
+    ...(datos.fijos ?? []).map(f => [texto(f.name), numero(f.cents / 100), numero(f.cada, 0), texto(f.desde), texto(SUBS.fijos[f.sub] ?? '')])];
+
+  const hojas = [
+    ['Resumen', hoja([38, ...claves.map(() => 17)], resumen)],
+    ['Movimientos', hoja([9, 12, 14, 13, 18, 38, 11, 25, 12, 15, 70, 12], movimientos, true)],
+    ['Por sitio', hoja([17, 40, 8, 13], sitios, true)],
+    ['Se compensan', hoja([17, 30, 13, 16, 13], compensan)],
+    ['Meses', hoja([10, 15, 12], meses)],
+    ['Fijos', hoja([24, 12, 20, 10, 14], fijos)],
+  ];
 
   const CABEZA = '<?xml version="1.0" encoding="UTF-8"?>';
   const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const TIPOS = 'application/vnd.openxmlformats-officedocument.spreadsheetml';
-  const fuente = (extra = '') => `<font>${extra}<sz val="${extra.includes('sz') ? 16 : 11}"/><name val="Calibri"/></font>`;
+  const fuente = (extra = '') => `<font>${extra}<sz val="11"/><name val="Calibri"/></font>`;
   const xf = (num, font, fill) => `<xf numFmtId="${num}" fontId="${font}" fillId="${fill}" borderId="0" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1"/>`;
   const relleno = c => `<fill><patternFill patternType="solid"><fgColor rgb="${c}"/></patternFill></fill>`;
-  const estilos = `${CABEZA}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><fonts count="4">${fuente()}${fuente('<b/>')}${fuente('<b/><color rgb="FFFFFFFF"/>')}<font><b/><sz val="16"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${relleno('FF0B0B0B')}${relleno('FFFA6542')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8">${xf(0, 0, 0)}${xf(0, 1, 0)}${xf(164, 0, 0)}${xf(164, 1, 0)}${xf(0, 2, 2)}${xf(0, 3, 0)}${xf(164, 1, 3)}${xf(14, 0, 0)}</cellXfs></styleSheet>`;
+  const estilos = `${CABEZA}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0.00\\ &quot;€&quot;"/></numFmts><fonts count="4">${fuente()}${fuente('<b/>')}${fuente('<b/><color rgb="FFFFFFFF"/>')}<font><b/><sz val="16"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${relleno('FF0B0B0B')}${relleno('FFFFBFAC')}</fills><borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs><cellXfs count="8">${xf(0, 0, 0)}${xf(0, 1, 0)}${xf(164, 0, 0)}${xf(164, 1, 0)}${xf(0, 2, 2)}${xf(0, 3, 0)}${xf(164, 1, 3)}${xf(14, 0, 0)}</cellXfs></styleSheet>`;
 
   const archivos = [
     ['[Content_Types].xml', `${CABEZA}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="${TIPOS}.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="${TIPOS}.styles+xml"/>${hojas.map((_, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="${TIPOS}.worksheet+xml"/>`).join('')}</Types>`],
@@ -86,6 +100,90 @@ function crearExcel(datos) {
     ...hojas.map(([, h], i) => [`xl/worksheets/sheet${i + 1}.xml`, h]),
   ];
   return zip(archivos);
+}
+
+// ---------- leerlo de vuelta ----------
+// Vale el archivo tal cual sale de la app y también guardado otra vez desde Excel, Numbers o Google (que comprimen).
+async function abrirZip(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let fin = bytes.length - 22;
+  while (fin >= 0 && v.getUint32(fin, true) !== 0x06054b50) fin--;
+  if (fin < 0) throw new Error('no es un Excel');
+  const archivos = {};
+  for (let n = 0, p = v.getUint32(fin + 16, true); n < v.getUint16(fin + 10, true); n++) {
+    const metodo = v.getUint16(p + 10, true), tam = v.getUint32(p + 20, true), largo = v.getUint16(p + 28, true), donde = v.getUint32(p + 42, true);
+    const nombre = new TextDecoder().decode(bytes.subarray(p + 46, p + 46 + largo));
+    const inicio = donde + 30 + v.getUint16(donde + 26, true) + v.getUint16(donde + 28, true);
+    const crudo = bytes.subarray(inicio, inicio + tam);
+    archivos[nombre] = async () => new TextDecoder().decode(metodo ? await new Response(new Blob([crudo]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer() : crudo);
+    p += 46 + largo + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+  }
+  return archivos;
+}
+const sinEntidades = s => s.replace(/&(#x?[0-9a-f]+|amp|lt|gt|quot|apos);/gi, (_, e) => e[0] === '#' ? String.fromCodePoint(e[1] === 'x' ? parseInt(e.slice(2), 16) : +e.slice(1)) : { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[e]);
+const textoDe = x => sinEntidades([...x.matchAll(/<(?:\w+:)?t(?:\s[^>]*)?>([^<]*)</g)].map(m => m[1]).join(''));
+
+async function hojasDe(bytes) {
+  const a = await abrirZip(bytes);
+  const compartidos = a['xl/sharedStrings.xml'] ? [...(await a['xl/sharedStrings.xml']()).matchAll(/<(?:\w+:)?si>([\s\S]*?)<\/(?:\w+:)?si>/g)].map(m => textoDe(m[1])) : [];
+  const rels = Object.fromEntries([...(await a['xl/_rels/workbook.xml.rels']()).matchAll(/<Relationship\s[^>]*>/g)].map(([r]) => [r.match(/Id="([^"]+)"/)[1], r.match(/Target="([^"]+)"/)[1]]));
+  const hojas = {};
+  for (const [h] of (await a['xl/workbook.xml']()).matchAll(/<(?:\w+:)?sheet\s[^>]*>/g)) {
+    const nombre = sinEntidades(h.match(/name="([^"]+)"/)[1]);
+    const destino = rels[h.match(/r:id="([^"]+)"/)[1]].replace(/^\/?(xl\/)?/, 'xl/');
+    const filas = [];
+    for (const [, f] of (await a[destino]()).matchAll(/<(?:\w+:)?row\b[^>]*?(?:\/>|>([\s\S]*?)<\/(?:\w+:)?row>)/g)) {
+      const fila = [];
+      for (const [, atr, dentro = ''] of (f ?? '').matchAll(/<(?:\w+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:\w+:)?c>)/g)) {
+        const c = atr.match(/r="([A-Z]+)/)[1].split('').reduce((s, l) => s * 26 + l.charCodeAt(0) - 64, 0) - 1;
+        const tipo = atr.match(/\bt="(\w+)"/)?.[1];
+        const v = dentro.match(/<(?:\w+:)?v>([^<]*)</)?.[1];
+        fila[c] = tipo === 's' ? compartidos[+v] : tipo === 'inlineStr' ? textoDe(dentro) : tipo === 'str' ? sinEntidades(v ?? '') : v === undefined ? undefined : +v;
+      }
+      filas.push(fila);
+    }
+    hojas[nombre] = filas;
+  }
+  return hojas;
+}
+
+async function leerExcel(bytes) {
+  const { CATS, SUBS, validar } = modelo();
+  const h = await hojasDe(bytes);
+  if (!h.Movimientos) throw new Error('sin la hoja Movimientos');
+  const cab = h.Movimientos[0];
+  const col = n => cab.indexOf(n);
+  const [cMes, cDia, cTipo, cCat, cSub, cNom, cImp, cComp, cFuera, cCuenta, cDet, cId] = COLUMNAS.map(col);
+  if (cImp < 0 || cCat < 0) throw new Error('faltan columnas');
+  const llano = s => String(s ?? '').trim().toLowerCase();
+  const claveDe = (tabla, nombre) => Object.keys(tabla).find(k => llano(Array.isArray(tabla[k]) ? tabla[k][0] : tabla[k]) === llano(nombre));
+  const fecha = v => typeof v === 'number' ? new Date((v - 25569) * 864e5).toISOString().slice(0, 10) : /^\d{4}-\d\d-\d\d$/.test(v ?? '') ? v : '';
+  const mesDe = v => typeof v === 'number' ? fecha(v).slice(0, 7) : String(v ?? '').trim();
+  const d = { v: 1, months: {} };
+  for (const f of h.Meses?.slice(1) ?? []) {
+    if (!f[0]) continue;
+    d.months[mesDe(f[0])] = { budget: Math.round((+f[1] || 0) * 100), items: [] };
+    if (typeof f[2] === 'number') d.meta = Math.round(f[2] * 100);
+  }
+  h.Movimientos.slice(1).forEach((f, n) => {
+    if (f[cImp] === undefined || f[cImp] === '') return;
+    const dia = fecha(f[cDia]);
+    const mes = mesDe(f[cMes]) || dia.slice(0, 7);
+    const importe = Math.round(+f[cImp] * 100);
+    const cat = claveDe(CATS, f[cCat]) ?? 'otros';
+    const i = { id: String(f[cId] || `excel-${mes}-${n}`), cat, cents: Math.abs(importe), name: String(f[cNom] ?? ''), date: dia };
+    const sub = claveDe(SUBS[cat] ?? {}, f[cSub]);
+    if (sub) i.sub = sub;
+    if (importe < 0) i.bizum = true; else if (llano(f[cTipo]) === 'bizum enviado') i.envio = true;
+    if (f[cComp]) i.comp = String(f[cComp]);
+    if (/^s[ií]/.test(llano(f[cFuera]))) i.fuera = true;
+    if (f[cCuenta]) i.cuenta = String(f[cCuenta]);
+    if (f[cDet]) i.detalle = String(f[cDet]);
+    (d.months[mes] ??= { budget: 50000, items: [] }).items.push(i);
+  });
+  if (h.Fijos) d.fijos = h.Fijos.slice(1).filter(f => f[0]).map(f => ({ name: String(f[0]), cents: Math.round((+f[1] || 0) * 100), cada: +f[2] === 3 ? 3 : 1, desde: mesDe(f[3]), sub: claveDe(SUBS.fijos, f[4]) ?? 'cuota' }));
+  if (!validar(d)) throw new Error('los datos no cuadran');
+  return d;
 }
 
 // ZIP sin comprimir (lo mínimo que Excel necesita)
@@ -115,4 +213,4 @@ function zip(archivos) {
   return salida;
 }
 
-if (typeof module !== 'undefined') module.exports = crearExcel;
+if (typeof module !== 'undefined') module.exports = { crearExcel, leerExcel };

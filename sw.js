@@ -1,6 +1,6 @@
 // Red primero; si no hay conexión, lo último guardado.
 const C = 'cuentas';
-addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'estilo.css', 'app.js', 'modelo.js', 'ticket.js', 'excel.js', 'icono.png', 'fuentes/Tanker-Regular.woff2', 'fuentes/Zodiak-VariableItalic.woff2', 'fuentes/CabinetGrotesk-Variable.woff2', 'fuentes/Chillax-Variable.woff2'])).then(() => skipWaiting())));
+addEventListener('install', e => e.waitUntil(caches.open(C).then(c => c.addAll(['./', 'estilo.css', 'app.js', 'modelo.js', 'ticket.js', 'excel.js', 'icono.png', 'fuentes/Tanker-Regular.woff2', 'fuentes/Chillax-Variable.woff2'])).then(() => skipWaiting())));
 addEventListener('fetch', e => {
   if (e.request.method !== 'GET' || !e.request.url.startsWith(location.origin)) return;
   e.respondWith(fetch(e.request).then(r => {

@@ -14,20 +14,57 @@ const sinTildes = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const clasificar = nombre => PALABRAS.find(([, r]) => r.test(sinTildes(nombre)))?.[0] ?? 'comida';
 
 // Del texto leído saca las líneas «nombre ... precio» y el total.
+const aCentimos = p => Math.round(Number(p.replace(/\s/g, '').replace(',', '.')) * 100);
 function leerLineas(texto) {
-  let total = null;
+  let total = null, suelto = ''; // suelto: un nombre sin precio (la fruta al peso lo trae en la línea siguiente)
   const lineas = [];
   for (const cruda of texto.split('\n')) {
-    const m = cruda.trim().match(/^(.*?)[\s.:]+(\d{1,4}\s?[.,]\s?\d{2})\s*(?:€|eur|[a-d])?$/i);
-    if (!m) continue;
-    const cents = Math.round(Number(m[2].replace(/\s/g, '').replace(',', '.')) * 100);
+    if (!cruda.trim()) continue; // el lector mete líneas en blanco entre el nombre y el peso
+    // el lector confunde O con 0 y l con 1 dentro de los precios
+    const t = cruda.trim().replace(/(?<=\d[.,]\s?\d?)[oO]/g, '0').replace(/(?<=\d[.,]\s?\d?)[lI|]/g, '1').replace(/[oO](?=[.,]\d\d)/g, '0');
+    const m = t.match(/^(.*?)[\s.:]+(-?\d{1,4}\s?[.,]\s?\d{2})\s*(?:€|eur)?\s*[a-e*]?$/i);
+    if (!m) { suelto = /[a-záéíóúñ]{3}/i.test(t) ? t : ''; continue; }
+    const cents = aCentimos(m[2]);
     const plano = sinTildes(m[1]);
-    if (/\btotal\b/.test(plano) && !/sub|iva|ahorr|descuento/.test(plano)) { total = cents; continue; }
+    if (/\bt[o0]ta[l1]\b/.test(plano) && !/sub|iva|ahorr|descuento/.test(plano)) { total = cents; break; } // debajo del total ya solo hay pagos e IVA
     if (/total|\biva\b|tarjeta|efectivo|cambio|entreg|\bbase\b|cuota|importe|ahorr|descuento|visa|mastercard/.test(plano)) continue;
-    const nombre = m[1].replace(/^\d+\s*(x|ud\.?|u\.)?\s+/i, '').replace(/\s+\d+[.,]\d{2}$/, '').trim();
+    const alPeso = /\bkg\b/.test(plano);
+    const nombre = (alPeso && suelto ? suelto : m[1])
+      .replace(/^[^a-záéíóúñ0-9]+/i, '')
+      .replace(/^\d{1,2}\s*(x|ud\.?|u\.)?\s+/i, '') // cantidad delante
+      .replace(/(\s+\d+\s?[.,]\s?\d{2}\s*€?)+$/, '') // precio por unidad delante del importe
+      .trim();
+    suelto = '';
     if (cents > 0 && /[a-záéíóúñ]{2}/i.test(nombre)) lineas.push({ nombre: nombre.slice(0, 60), cents, grupo: clasificar(nombre) });
   }
   return { total, lineas };
+}
+
+// Blanco y negro según lo que rodea cada punto: así las sombras y el papel arrugado no estropean la lectura.
+function aBlancoYNegro(gris, w, h) {
+  const suma = new Float64Array((w + 1) * (h + 1));
+  for (let y = 0; y < h; y++) for (let x = 0, fila = 0; x < w; x++) { fila += gris[y * w + x]; suma[(y + 1) * (w + 1) + x + 1] = suma[y * (w + 1) + x + 1] + fila; }
+  const r = Math.max(12, w >> 5), sale = new Uint8ClampedArray(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const a = Math.max(0, x - r), b = Math.min(w, x + r + 1), c = Math.max(0, y - r), d = Math.min(h, y + r + 1);
+    const media = (suma[d * (w + 1) + b] - suma[c * (w + 1) + b] - suma[d * (w + 1) + a] + suma[c * (w + 1) + a]) / ((b - a) * (d - c));
+    sale[y * w + x] = gris[y * w + x] < media * .85 ? 0 : 255;
+  }
+  return sale;
+}
+
+async function limpiarFoto(blob) {
+  const img = await createImageBitmap(blob);
+  const k = Math.min(2, 1600 / img.width, 3200 / img.height); // letra grande, sin pasarse de memoria
+  const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
+  const g = c.getContext('2d');
+  g.drawImage(img, 0, 0, c.width, c.height);
+  const p = g.getImageData(0, 0, c.width, c.height), px = p.data;
+  const gris = new Uint8ClampedArray(c.width * c.height);
+  for (let i = 0; i < gris.length; i++) gris[i] = px[i * 4] * .3 + px[i * 4 + 1] * .59 + px[i * 4 + 2] * .11;
+  aBlancoYNegro(gris, c.width, c.height).forEach((v, i) => px[i * 4] = px[i * 4 + 1] = px[i * 4 + 2] = v);
+  g.putImageData(p, 0, 0);
+  return c;
 }
 
 function cargarScript(src) {
@@ -41,11 +78,15 @@ function cargarScript(src) {
 async function leerFoto(imagen, progreso) {
   if (!window.Tesseract) await cargarScript('https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');
   const lector = await Tesseract.createWorker('spa', 1, { logger: m => m.status === 'recognizing text' && progreso(m.progress) });
-  try { return (await lector.recognize(imagen)).data.text; }
+  try {
+    // 4 = una sola columna con letras de distinto tamaño, como un ticket
+    await lector.setParameters({ tessedit_pageseg_mode: '4', preserve_interword_spaces: '1' });
+    return (await lector.recognize(await limpiarFoto(imagen))).data.text;
+  }
   finally { await lector.terminate(); }
 }
 
-async function reducir(archivo, max = 1600) {
+async function reducir(archivo, max = 2600) {
   const img = await createImageBitmap(archivo);
   const k = Math.min(1, max / Math.max(img.width, img.height));
   const c = Object.assign(document.createElement('canvas'), { width: Math.round(img.width * k), height: Math.round(img.height * k) });
@@ -69,5 +110,6 @@ function almacenFotos(modo, hacer) {
 }
 const guardarFoto = (id, blob) => almacenFotos('readwrite', s => s.put(blob, id));
 const sacarFoto = id => almacenFotos('readonly', s => s.get(id));
+const quitarFoto = id => almacenFotos('readwrite', s => s.delete(id));
 
 if (typeof module !== 'undefined') module.exports = { clasificar, leerLineas };
