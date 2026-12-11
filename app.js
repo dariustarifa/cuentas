@@ -17,6 +17,21 @@ const CAPTURA = '<rect class="f" x="3.500" y="3.500" width="17" height="17" rx="
 const FLECHA = '<path d="M9 5l7 7-7 7"/>';
 const CAMARA = '<path class="f" d="M3.500 10a3 3 0 013-3h1l1.300-2.100a1.500 1.500 0 011.300-.700h3.800a1.500 1.500 0 011.300.700L16.500 7h1a3 3 0 013 3v6.500a3 3 0 01-3 3h-11a3 3 0 01-3-3z"/><circle cx="12" cy="13" r="3.500"/>';
 
+// por dónde entró el dinero, según lo que dice el banco; lo apuntado a mano es un Bizum
+const MEDIOS = {
+  bizum: ['Bizum', () => CATS.bizum[2]],
+  traspaso: ['Traspaso', () => '<path class="f" d="M3.500 9.500L12 4l8.500 5.500z"/><path d="M6.500 12.500v4M12 12.500v4M17.500 12.500v4M4 20h16"/>'],
+  devuelto: ['Devolución', () => '<circle class="f" cx="12" cy="12" r="9"/><path d="M10 7.500L7.500 10l2.500 2.500M7.500 10H13a3.200 3.200 0 010 6.400h-2"/>'],
+};
+function medio(i) {
+  if (i.medio) return i.medio;
+  const d = i.detalle ?? '';
+  if (!d || /bizum/i.test(d)) return 'bizum';
+  if (/^devol/i.test(d)) return 'devuelto';
+  return /trsf|transf|traspaso|payment from/i.test(d) ? 'traspaso' : 'devuelto';
+}
+const dibujoMedio = i => svg(MEDIOS[medio(i)][1]());
+
 // "1.234,50", "12.5", "3€" → céntimos (null si no es un número)
 function centimos(texto) {
   let t = String(texto).replace(/[€\s]/g, '');
@@ -67,6 +82,20 @@ function frenos(m) {
   </ul>`;
 }
 
+// los fijos ya están restados, pero hasta que no tienen día no se han pagado
+let verPagados = false;
+function porPagar(m) {
+  const fijos = m.items.filter(i => i.cat === 'fijos' && !esBizum(i) && !i.fuera && i.cents > 0);
+  if (!fijos.length) return '';
+  const faltan = fijos.filter(i => !i.date), hechos = fijos.filter(i => i.date);
+  const linea = i => `<li><button class="pago" data-pago="${esc(i.id)}" aria-pressed="${!!i.date}"><i>${svg('<path d="M6 12.500l4 4 8-9"/>')}</i><span>${esc(i.name || 'Fijo')}</span><b class="num">${eur(i.cents)}</b></button></li>`;
+  return `<section class="pagos vidrio">
+    <h2><span>${faltan.length ? 'Te falta pagar' : 'Fijos pagados'}</span>${faltan.length ? `<b class="num">${eur(sumar(faltan))}</b>` : ''}</h2>
+    ${faltan.length ? `<ul>${faltan.map(linea).join('')}</ul>` : ''}
+    ${hechos.length ? `<button class="enlace" data-accion="pagados" aria-expanded="${verPagados}">${verPagados ? 'ocultar pagados' : `${hechos.length} ya ${hechos.length === 1 ? 'pagado' : 'pagados'}`}</button>${verPagados ? `<ul>${hechos.map(linea).join('')}</ul>` : ''}` : ''}
+  </section>`;
+}
+
 function vistaInicio(m) {
   const t = totales(m);
   const parte = m.budget ? Math.max(0, Math.min(1, t.queda / m.budget)) * 100 : 0;
@@ -77,6 +106,7 @@ function vistaInicio(m) {
       <span class="barra"><i style="--w:${parte}%"></i></span>
       <span class="pie">${t.queda < 0 ? 'además de los' : 'de'} ${eur(m.budget)}</span>
     </button>
+    ${porPagar(m)}
     ${frenos(m)}
     <div class="acciones">
       <button data-accion="ticket" aria-label="Leer un ticket">${svg(CAMARA)}</button>
@@ -92,7 +122,7 @@ function vistaGastos(m) {
   const t = totales(m);
   const cats = Object.keys(CATS).filter(k => k !== 'bizum' && t.por[k]).sort((a, b) => t.por[b] - t.por[a]);
   const mayor = Math.max(1, ...cats.map(k => t.por[k]));
-  const casa = sumar(m.items.filter(i => i.cat === 'compras' && i.sub === 'casa' && !i.comp && !i.fuera));
+  const casa = sumaDe(m.items.filter(i => i.cat === 'compras' && !i.comp && !i.fuera).flatMap(reparto).filter(p => p[0] === 'casa').map(p => p[1]));
   const comida = t.por.compras - casa;
   const cabeza = `<div class="segmentos" role="group" aria-label="Cómo verlo">${[['tipo', 'Por tipo'], ['sitio', 'Por sitio'], ['dia', 'Día a día'], ['extras', 'Extras']].map(([k, n]) => `<button data-ver="${k}" aria-pressed="${ver === k}">${n}</button>`).join('')}</div>`;
   if (ver === 'extras') return cabeza + vistaExtras(t);
@@ -114,7 +144,7 @@ function vistaExtras(t) {
   return `<div class="versus vidrio"><span><small>Te han dado</small><b class="num">${eur(devuelto)}</b></span><span><small>Has pagado</small><b class="num">${eur(pagado)}</b></span></div>
     <ul class="lista">${t.comp.map(g => `<li><button class="grupo" data-comp="${esc(g.nombre)}">
       <span><b>${esc(g.nombre)}</b><em>${saldo(g.cuesta)}</em></span>
-      ${g.items.slice().sort((a, b) => esBizum(b) - esBizum(a)).map(i => `<span class="mov"><span>${esc(i.name || CATS[i.cat][0])}</span><span class="num">${esBizum(i) ? '+' : '−'}${eur(i.cents)}</span></span>`).join('')}
+      ${g.items.slice().sort((a, b) => esBizum(b) - esBizum(a)).map(i => `<span class="mov"><span>${esBizum(i) ? dibujoMedio(i) : ''}${esc(i.name || CATS[i.cat][0])}</span><span class="num">${esBizum(i) ? '+' : '−'}${eur(i.cents)}</span></span>`).join('')}
     </button></li>`).join('')}</ul>`;
 }
 
@@ -260,10 +290,28 @@ function animar() {
 }
 function ir(donde) { tab = donde; if (tab === 'inicio') antesQueda = null; scrollTo(0, 0); pintar(); animar(); }
 
-function cambiarMes(n) {
-  mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
-  ir(tab);
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#vista').animate([{ transform: `translateX(${n * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+const RUEDA = () => [$('header h1'), $('#vista')];
+function girar(grados, vuelve) {
+  for (const el of RUEDA()) {
+    el.style.transition = vuelve ? 'rotate .3s cubic-bezier(.2,1.3,.4,1), opacity .3s' : 'none';
+    el.style.rotate = grados ? `${grados}deg` : '';
+    el.style.opacity = grados ? 1 - Math.abs(grados) / 90 : '';
+  }
+}
+let girando = false;
+function cambiarMes(n, desde = 0) {
+  if (girando) return;
+  const pasar = () => { girar(0); mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + n, 1)).toISOString().slice(0, 7); ir(tab); };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return pasar();
+  girando = true;
+  // el mes que se va sigue girando hasta salir; el nuevo llega tumbado y se pone vertical
+  const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / 90 }, { rotate: `${-n * 50}deg`, opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }));
+  setTimeout(() => {
+    pasar();
+    salen.forEach(a => a.cancel());
+    RUEDA().forEach(el => el.animate([{ rotate: `${n * 50}deg`, opacity: 0 }, { opacity: 1, offset: .5 }, { rotate: '0deg', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.25,.35,1)' }));
+    setTimeout(() => { girando = false; navigator.vibrate?.(18); }, 300);
+  }, 160);
 }
 
 /* ---------- hojas ---------- */
@@ -287,19 +335,24 @@ const recientes = lista => lista.slice().reverse().sort((a, b) => b.date.localeC
 const fechaCorta = f => f ? `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1].toLowerCase()}` : '';
 const fila = i => {
   const titulo = i.name || nombreSub(i) || CATS[i.cat][0];
-  const sub = [i.fuera ? 'Fuera' : '', esBizum(i) ? 'Te devuelven' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.date ? `${+i.date.slice(8)} ${nombreMes(i.date.slice(0, 7)).slice(0, 3)}` : ''].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
-  return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${icono(esBizum(i) ? 'bizum' : i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
+  const sub = [i.fuera ? 'Fuera' : '', esBizum(i) ? MEDIOS[medio(i)][0] : '', !esBizum(i) && titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.date ? `${+i.date.slice(8)} ${nombreMes(i.date.slice(0, 7)).slice(0, 3)}` : ''].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
+  return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${esBizum(i) ? `<span class="ico" style="--c:var(--t3)">${dibujoMedio(i)}</span>` : icono(i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
-function hojaCategoria(k) {
+// solo: un grupo («carne»; '-' es lo sin detallar) y la lista enseña solo esa parte de cada compra
+function hojaCategoria(k, solo) {
   const lista = datos.months[mes].items.filter(i => !i.comp && !i.fuera && (k === 'bizum' ? i.cat === 'bizum' : i.cat === k));
-  const grupos = Object.entries(SUBS[k] ?? {}).map(([s, n]) => [n, sumar(lista.filter(i => i.sub === s))]).filter(g => g[1]);
-  const sin = sumar(lista.filter(i => !SUBS[k]?.[i.sub]));
-  if (grupos.length && sin) grupos.push(['Sin detallar', sin]);
+  const por = new Map();
+  for (const [s, v] of lista.flatMap(reparto)) { const g = SUBS[k]?.[s] ? s : '-'; por.set(g, (por.get(g) ?? 0) + v); }
+  const total = sumar(lista);
+  const grupos = [...por].filter(g => g[1]).sort((a, b) => b[1] - a[1]);
+  const hay = grupos.some(g => g[0] !== '-');
   const mayor = Math.max(1, ...grupos.map(g => g[1]));
+  const parteDe = i => sumaDe(reparto(i).filter(p => (SUBS[k]?.[p[0]] ? p[0] : '-') === solo).map(p => p[1]));
+  const visibles = solo ? lista.filter(parteDe).map(i => ({ ...i, cents: Math.abs(parteDe(i)) })) : lista;
   abrir(`${cabecera(CATS[k][0])}
-    ${grupos.length ? `<ul class="reparto">${grupos.sort((a, b) => b[1] - a[1]).map(([n, v]) => `<li><span>${n}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></li>`).join('')}</ul>` : ''}
-    <ul class="lista">${recientes(lista).map(fila).join('')}</ul>`);
+    ${hay ? `<ul class="reparto">${grupos.map(([g, v]) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
+    <ul class="lista">${recientes(visibles).map(fila).join('')}</ul>`);
 }
 
 function hojaGrupo(titulo, lista) {
@@ -315,20 +368,23 @@ function hojaApunte(item, cat) {
     cat: bizum ? 'bizum' : item?.cat ?? cat ?? 'caprichos',
     sub: item?.sub ?? '',
     de: bizum && item && item.cat !== 'bizum' ? item.cat : '', // de qué era el Bizum
-    sentido: bizum && item ? (item.envio ? 'enviado' : 'recibido') : '',
+    sentido: bizum && item ? (item.envio ? 'enviado' : medio(item) === 'devuelto' ? 'devuelto' : 'recibido') : '',
     texto: item ? enCampo(item.cents) : '',
+    partes: Object.fromEntries(Object.entries(item?.partes ?? {}).map(([s, c]) => [s, c.map(enCampo).join('+')])),
+    campo: '', // dónde escribe el teclado: '' es el total, o un grupo de la compra
     directo: bizum, // abierto como Bizum: no hace falta elegir tipo
     fuera: item?.fuera === true,
   };
   const fecha = item ? item.date : (mes === esteMes() ? hoy() : '');
   abrir(`${cabecera('Cambiar')}
     <output class="importe num" aria-live="polite"></output>
+    <p class="cuenta voz"></p>
     ${item?.detalle ? `<p class="origen"><b>${esc(item.cuenta ?? 'Del banco')}</b>${esc(item.detalle)}</p>` : ''}
     <div class="tipos" role="group" aria-label="Tipo">${Object.keys(CATS).map(k => `<button data-tipo="${k}">${icono(k)}${CATS[k][0]}</button>`).join('')}</div>
-    <div class="sentido" role="group" aria-label="Sentido del Bizum"><button data-sentido="enviado">Lo he enviado</button><button data-sentido="recibido">Me lo han enviado</button></div>
+    <div class="sentido" role="group" aria-label="Qué ha pasado"><button data-sentido="enviado">Enviado</button><button data-sentido="recibido">Recibido</button><button data-sentido="devuelto">Devolución</button></div>
     <div class="subs"></div>
     <p class="renuncia" hidden></p>
-    <div class="teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'].map(n => `<button data-tecla="${n}">${n}</button>`).join('')}<button data-tecla="borrar" aria-label="Borrar cifra">${svg('<path d="M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5"/>')}</button></div>
+    <div class="teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'].map(n => `<button data-tecla="${n}">${n}</button>`).join('')}<button data-tecla="borrar" aria-label="Borrar cifra">${svg('<path d="M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5"/>')}</button><button data-tecla="+" aria-label="Sumar">+</button></div>
     <details class="extra"><summary>añadir nota o cambiar día</summary>
       <label class="campo">Nota <input id="nota" maxlength="60" autocomplete="off" value="${esc(item?.name ?? '')}"></label>
       <label class="campo">Día <input id="dia" type="date" value="${fecha}"></label>
@@ -349,55 +405,76 @@ function renuncia(cents) {
 }
 
 function refrescarApunte() {
+  const compra = apunte.cat === 'compras';
+  if (!compra) apunte.campo = '';
+  const texto = apunte.campo ? apunte.partes[apunte.campo] ?? '' : apunte.texto;
   const o = $('.importe');
-  o.innerHTML = `${apunte.texto || '0'}<small>€</small>`;
-  o.classList.toggle('cero', !apunte.texto);
-  if (o.dataset.antes !== undefined && o.dataset.antes !== apunte.texto) { o.classList.remove('pulso'); void o.offsetWidth; o.classList.add('pulso'); }
-  o.dataset.antes = apunte.texto;
+  o.innerHTML = `${texto || '0'}<small>€</small>`;
+  o.classList.toggle('cero', !texto);
+  o.classList.toggle('largo', texto.length > 7);
+  if (o.dataset.antes !== undefined && o.dataset.antes !== texto) { o.classList.remove('pulso'); void o.offsetWidth; o.classList.add('pulso'); }
+  o.dataset.antes = texto;
+  const total = sumaTexto(apunte.texto);
+  const parte = n => `${eur(n)}${total ? ` · ${Math.round(n / total * 100)} % de ${eur(total)}` : ''}`;
+  $('.cuenta').textContent = apunte.campo ? `${SUBS.compras[apunte.campo]}: ${parte(sumaTexto(texto))}`
+    : texto.includes('+') ? `En total ${eur(total)}` : '';
   document.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipo === apunte.cat));
   const bizum = apunte.cat === 'bizum';
-  $('#hoja-titulo').textContent = apunte.item ? 'Cambiar' : !bizum ? 'Has gastado' : apunte.sentido === 'enviado' ? 'Has enviado' : apunte.sentido === 'recibido' ? 'Te han enviado' : 'Bizum';
+  $('#hoja-titulo').textContent = apunte.item ? 'Cambiar' : !bizum ? 'Has gastado' : { enviado: 'Has enviado', recibido: 'Te han enviado', devuelto: 'Te han devuelto' }[apunte.sentido] ?? 'Bizum';
   $('.sentido').hidden = !bizum;
   $('.tipos').hidden = apunte.directo;
   document.querySelectorAll('[data-sentido]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sentido === apunte.sentido));
   const opciones = bizum ? Object.entries(CATS).filter(([k]) => k !== 'bizum').map(([k, v]) => [k, v[0]]) : Object.entries(SUBS[apunte.cat] ?? {});
   const elegida = bizum ? apunte.de : apunte.sub;
-  $('.subs').innerHTML = opciones.length ? `${bizum ? '<span class="voz">¿De qué era?</span>' : ''}${opciones.map(([k, n]) => `<button class="chip" data-sub="${k}" aria-pressed="${k === elegida}">${n}</button>`).join('')}` : '';
-  const cents = centimos(apunte.texto);
+  $('.subs').innerHTML = compra
+    ? `<span class="voz">De los cuales</span>${opciones.map(([k, n]) => `<button class="chip${apunte.partes[k] ? ' con' : ''}" data-sub="${k}" aria-pressed="${k === apunte.campo}">${n}${sumaTexto(apunte.partes[k]) ? ` ${eur(sumaTexto(apunte.partes[k]))}` : ''}</button>`).join('')}`
+    : opciones.length ? `${bizum ? '<span class="voz">¿De qué era?</span>' : ''}${opciones.map(([k, n]) => `<button class="chip" data-sub="${k}" aria-pressed="${k === elegida}">${n}</button>`).join('')}` : '';
+  const cents = total;
   const aviso = $('.renuncia');
   aviso.hidden = !(apunte.cat === 'caprichos' && cents);
   if (!aviso.hidden) aviso.innerHTML = renuncia(cents);
-  $('[data-accion=guardar]').textContent = bizum ? 'Guardar Bizum' : `Guardar en ${CATS[apunte.cat][0]}`;
+  $('[data-accion=guardar]').textContent = !bizum ? `Guardar en ${CATS[apunte.cat][0]}` : apunte.sentido === 'devuelto' ? 'Guardar devolución' : apunte.item && medio(apunte.item) !== 'bizum' ? 'Guardar' : 'Guardar Bizum';
 }
 
+// «6,75+3,93» → 1068 céntimos
+const sumaTexto = t => sumaDe(String(t ?? '').split('+').map(x => centimos(x) ?? 0));
+
 function teclear(k) {
-  let t = apunte.texto;
+  let t = apunte.campo ? apunte.partes[apunte.campo] ?? '' : apunte.texto;
+  const ultimo = t.split('+').pop();
   if (k === 'borrar') t = t.slice(0, -1);
-  else if (k === ',') t = t.includes(',') ? t : (t || '0') + ',';
-  else if (/^\d{0,6}(,\d{0,1})?$/.test(t)) t = t === '0' ? k : t + k;
-  apunte.texto = t;
+  else if (k === '+') t = /\d$/.test(t) ? `${t}+` : t;
+  else if (k === ',') t = ultimo.includes(',') ? t : t + (ultimo ? ',' : '0,');
+  else if (/^\d{0,6}(,\d{0,1})?$/.test(ultimo)) t = ultimo === '0' ? t.slice(0, -1) + k : t + k;
+  if (apunte.campo) apunte.partes[apunte.campo] = t; else apunte.texto = t;
   refrescarApunte();
 }
 
 function guardarApunte() {
-  const cents = centimos(apunte.texto);
-  if (!cents) return avisar('Escribe cuánto');
   const bizum = apunte.cat === 'bizum';
+  const partes = apunte.cat !== 'compras' ? [] : Object.entries(apunte.partes).map(([s, t]) => [s, t.split('+').map(x => centimos(x) ?? 0).filter(Boolean)]).filter(p => p[1].length);
+  const repartido = sumaDe(partes.flatMap(p => p[1]));
+  const cents = sumaTexto(apunte.texto) || repartido;
+  if (!cents) return avisar('Escribe cuánto');
+  if (repartido > cents) return avisar('Las partes suman más que el total');
   const { item } = apunte;
   const enviado = bizum && apunte.sentido === 'enviado';
-  if (bizum && !apunte.sentido) return avisar('Di si lo has enviado o te lo han enviado');
-  if (bizum && !apunte.de && !(item && item.cat === 'bizum' && !enviado)) return avisar('Elige de qué era el Bizum');
+  if (bizum && !apunte.sentido) return avisar('Elige enviado, recibido o devolución');
+  if (bizum && !apunte.de && !(item && item.cat === 'bizum' && !enviado)) return avisar('Elige de qué era');
   const nuevo = { id: item?.id ?? crypto.randomUUID(), cat: bizum ? apunte.de || 'bizum' : apunte.cat, cents, name: $('#nota').value.trim(), date: $('#dia').value };
   if (enviado) nuevo.envio = true;
   else if (bizum) nuevo.bizum = true;
   else if (SUBS[nuevo.cat]?.[apunte.sub]) nuevo.sub = apunte.sub;
+  if (partes.length) nuevo.partes = Object.fromEntries(partes);
+  if (apunte.sentido === 'devuelto') nuevo.medio = 'devuelto';
+  else if (apunte.sentido === 'recibido' && item?.medio && item.medio !== 'devuelto') nuevo.medio = item.medio;
   if (item?.foto) nuevo.foto = item.foto;
   if (item?.cuenta) nuevo.cuenta = item.cuenta;
   if (item?.detalle) nuevo.detalle = item.detalle;
   if ($('#comp').value.trim()) nuevo.comp = $('#comp').value.trim();
   if (apunte.fuera) nuevo.fuera = true;
   const destino = nuevo.date ? nuevo.date.slice(0, 7) : mes; // si el día es de otro mes, va a ese mes
-  if (!datos.months[destino]) datos.months[destino] = { budget: datos.months[mes].budget, items: [] };
+  if (!datos.months[destino]) datos.months[destino] = { budget: presupuestoDe(datos, destino) ?? datos.months[mes].budget, items: [] };
   const lista = datos.months[destino].items;
   if (item && destino === mes) lista[lista.indexOf(item)] = nuevo;
   else { if (item) datos.months[mes].items = datos.months[mes].items.filter(i => i !== item); lista.push(nuevo); }
@@ -421,7 +498,7 @@ async function nuevoTicket(archivo) {
     const leido = leerLineas(await leerFoto(foto, p => { if (ticket === este && $('.estado')) $('.estado').textContent = `Leyendo el ticket: ${Math.round(p * 100)} %`; }));
     if (ticket !== este) return;
     if (leido.total) ticket.total = enCampo(leido.total);
-    ticket.lineas.push(...leido.lineas.map(l => ({ nombre: l.nombre, importe: enCampo(l.cents), grupo: l.grupo === 'antojo' ? 'comida' : l.grupo, antojo: l.grupo === 'antojo' })));
+    ticket.lineas.push(...leido.lineas.map(lineaLeida));
     ticket.estado = leido.lineas.length ? 'Repasa y toca «Antojo» donde toque' : 'No he podido leer las líneas. Escribe el total y añade los antojos';
   } catch {
     if (ticket !== este) return;
@@ -430,9 +507,29 @@ async function nuevoTicket(archivo) {
   if ($('.estado') && $('#hoja').open) pintarTicket();
 }
 
+// lo leído, pasado por lo que ya me hayas corregido otras veces
+function lineaLeida(l) {
+  const sabido = recordar(datos.aprendido, l.nombre);
+  const grupo = l.grupo === 'antojo' ? 'comida' : l.grupo;
+  return { leido: l.nombre, nombre: sabido?.nombre ?? l.nombre, importe: enCampo(l.cents), grupo: sabido?.grupo ?? grupo, antojo: sabido?.antojo ?? l.grupo === 'antojo' };
+}
+
+function pegarTicket(texto) {
+  const leido = leerLineas(texto);
+  if (!leido.lineas.length) return avisar('No veo precios en ese texto');
+  ticket.lineas = leido.lineas.map(lineaLeida);
+  if (leido.total) ticket.total = enCampo(leido.total);
+  ticket.estado = `${leido.lineas.length === 1 ? 'Un producto' : `${leido.lineas.length} productos`}. Repasa y corrige: me lo aprendo`;
+  repintarTicket();
+}
+
 function pintarTicket() {
   abrir(`${cabecera('Tu ticket')}
     <div class="cabticket"><img src="${ticket.url}" alt="Foto del ticket"><p class="estado voz" role="status">${ticket.estado}</p></div>
+    <details class="extra"><summary>¿lee mal? pega el texto</summary>
+      <p class="voz">En Fotos, mantén el dedo sobre el ticket, toca «Seleccionar todo» y «Copiar». Luego pégalo aquí.</p>
+      <textarea id="pegado" rows="3" aria-label="Texto del ticket" placeholder="Pega aquí"></textarea>
+    </details>
     <label class="campo">Total <input data-t="total" inputmode="decimal" placeholder="67,50" value="${esc(ticket.total)}"></label>
     <label class="campo">Día <input data-t="fecha" type="date" value="${ticket.fecha}"></label>
     <ul class="lineas">${ticket.lineas.map((l, n) => `<li data-n="${n}" class="${l.antojo ? 'es' : ''}">
@@ -472,8 +569,9 @@ async function guardarTicket() {
   const base = () => ({ id: crypto.randomUUID(), date: fecha, foto });
   const nuevos = c.lineas.map(l => ({ ...base(), cat: l.antojo ? 'caprichos' : 'compras', sub: l.antojo ? 'super' : l.grupo, cents: l.cents, name: l.nombre.trim() }));
   if (c.resto > 0) nuevos.push({ ...base(), cat: 'compras', sub: 'comida', cents: c.resto, name: c.lineas.length ? 'Resto del ticket' : 'Compra' });
-  if (!datos.months[destino]) datos.months[destino] = { budget: datos.months[mes].budget, items: [] };
+  if (!datos.months[destino]) datos.months[destino] = { budget: presupuestoDe(datos, destino) ?? datos.months[mes].budget, items: [] };
   datos.months[destino].items.push(...nuevos);
+  for (const l of c.lineas) if (l.leido && clave(l.leido)) (datos.aprendido ??= {})[clave(l.leido)] = { nombre: l.nombre.trim(), grupo: l.grupo, antojo: l.antojo };
   guardar();
   ponerArchivo([{ id: foto, tipo: 'ticket', fecha }, ...archivo().filter(a => a.id !== foto)]);
   ticket = null; cerrar(); URL.revokeObjectURL(url);
@@ -597,6 +695,7 @@ const ACCIONES = {
   antojo: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: true }); repintarTicket(); },
   guardarticket: guardarTicket,
   nuevofijo: () => { (datos.fijos ??= []).push({ name: 'Nuevo fijo', cents: 0, cada: 1, desde: esteMes(), sub: 'cuota' }); guardar(); reajustes(); },
+  pagados: () => { verPagados = !verPagados; pintar(); },
   fijosya: () => { const n = ponerFijos(datos, mes); guardar(); pintar(); avisar(n ? `Apuntados: ${n}` : 'No faltaba ninguno'); },
   borrar: b => { // dos toques: el primero pregunta
     if (!b.dataset.seguro) { b.dataset.seguro = 1; return b.textContent = 'Toca otra vez para borrarlo'; }
@@ -628,6 +727,14 @@ document.addEventListener('click', e => {
   else if (d.tecla) teclear(d.tecla);
   else if (d.tipo) { if (d.tipo !== apunte.cat) apunte.sub = ''; apunte.cat = d.tipo; refrescarApunte(); }
   else if (d.sentido) { apunte.sentido = d.sentido; refrescarApunte(); }
+  else if (d.pago) {
+    const i = datos.months[mes].items.find(x => x.id === d.pago);
+    if (i.date && i.cuenta) return avisar('Ese ya lo cobró el banco');
+    i.date = i.date ? '' : mes === esteMes() ? hoy() : `${mes}-01`;
+    guardar(); pintar(); avisar(i.date ? `${i.name}: pagado` : `${i.name}: pendiente`);
+  }
+  else if (d.parte) hojaCategoria(d.de, b.getAttribute('aria-pressed') === 'true' ? undefined : d.parte);
+  else if (d.sub && apunte.cat === 'compras') { apunte.campo = apunte.campo === d.sub ? '' : d.sub; refrescarApunte(); }
   else if (d.sub) {
     const campo = apunte.cat === 'bizum' ? 'de' : 'sub';
     apunte[campo] = apunte[campo] === d.sub ? '' : d.sub;
@@ -648,6 +755,7 @@ document.addEventListener('keydown', e => {
   if (!$('#hoja').open || !$('.importe') || e.target.matches('input')) return;
   if (/^\d$/.test(e.key)) teclear(e.key);
   else if (e.key === ',' || e.key === '.') teclear(',');
+  else if (e.key === '+') teclear('+');
   else if (e.key === 'Backspace') teclear('borrar');
   else if (e.key === 'Enter' && !e.target.matches('button, summary')) guardarApunte();
 });
@@ -656,7 +764,8 @@ document.addEventListener('input', e => {
   const el = e.target;
   if (el.matches('.buscar')) { busca = el.value; return $('#dias').innerHTML = diaADia(datos.months[mes]); }
   if (!ticket) return;
-  if (el.dataset.t) ticket[el.dataset.t] = el.value;
+  if (el.id === 'pegado') { if (el.value.includes('\n')) pegarTicket(el.value); }
+  else if (el.dataset.t) ticket[el.dataset.t] = el.value;
   else if (el.dataset.l) ticket.lineas[el.closest('[data-n]').dataset.n][el.dataset.l] = el.value;
   else return;
   resumenTicket();
@@ -706,6 +815,8 @@ document.addEventListener('change', async e => {
     if (extra?.aspecto) ponerAspecto(extra.aspecto);
     Object.assign(datos.months, d.months);
     if (d.fijos) datos.fijos = d.fijos;
+    if (d.plan) datos.plan = d.plan;
+    if (d.aprendido) datos.aprendido = { ...datos.aprendido, ...d.aprendido };
     if (d.meta !== undefined) datos.meta = d.meta;
     preparar(); if ($('#hoja').open) cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); ir('inicio'); const n = Object.keys(d.months).length; avisar(fallos ? `Traído, pero ${fallos} imágenes no cupieron` : n === 1 ? 'Un mes actualizado' : `${n} meses actualizados`);
   }
@@ -716,7 +827,7 @@ ir('inicio');
 /* ---------- vibración al tocar ---------- */
 // iPhone: Safari solo vibra si el dedo cambia un interruptor de verdad (iOS 18+). Va invisible encima de cada botón pequeño.
 if (matchMedia('(pointer: coarse)').matches) {
-  const BOTONES = '.color, .teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace';
+  const BOTONES = '.color, .teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace, .pago, .reparto button, header h1';
   const poner = () => document.querySelectorAll(BOTONES).forEach(b => {
     if (b.querySelector(':scope > .toque')) return;
     const s = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'toque', tabIndex: -1 });

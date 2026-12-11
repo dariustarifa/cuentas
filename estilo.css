@@ -277,6 +277,7 @@ dialog:has(.origen) .origen{padding:7px 12px;font-size:12px}
 .grupo .mov{font-size:14px;color:var(--suave);align-items:baseline}
 .mov>span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mov .num{font:400 19px Tanker;color:var(--tinta)}
+.mov svg{width:17px;height:17px;vertical-align:-3px;margin-right:6px}
 
 /* ---------- aspecto ---------- */
 .colores{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin:16px 0 8px}
@@ -284,12 +285,46 @@ dialog:has(.origen) .origen{padding:7px 12px;font-size:12px}
 .color[aria-pressed=true]{box-shadow:0 0 0 3px var(--hoja),0 0 0 6px var(--tinta)}
 
 /* ---------- se comporta como una app: sin zoom, sin seleccionar texto, y se arrastra ---------- */
-*{touch-action:pan-y}
+html,header,main,nav,dialog{touch-action:pan-y}
 html,body{overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
-input,.origen{-webkit-user-select:text;user-select:text}
+input,textarea,.origen{-webkit-user-select:text;user-select:text;-webkit-touch-callout:default}
 dialog.vuelve{transition:translate .25s cubic-bezier(.2,.8,.2,1)}
 .cab{position:relative;padding-top:6px}
 .cab::before{content:"";position:absolute;top:-10px;left:50%;translate:-50% 0;width:42px;height:5px;border-radius:3px;background:var(--linea)}
 
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
+/* calculadora y «de los cuales» */
+.teclado{grid-template-columns:repeat(3,1fr) .8fr}
+.teclado [data-tecla="+"]{grid-column:4;grid-row:1/5;height:auto}
+.importe.largo{font-size:46px}
+.cuenta{text-align:center;font-size:15px;color:var(--suave);margin-bottom:8px}
+.cuenta:empty{display:none}
+.subs .chip.con{background:var(--coral-3)}
+.subs .chip.con[aria-pressed=true]{background:var(--tinta)}
+.reparto li{display:block;padding:0}
+.reparto button{display:grid;grid-template-columns:1fr auto;width:100%;padding:7px 8px;border-radius:14px;text-align:left}
+.reparto button[aria-pressed=true]{background:var(--carta);box-shadow:var(--relieve)}
+.reparto em{font-style:normal;color:var(--suave);font-size:13px;margin-left:6px}
+.sentido{grid-template-columns:repeat(3,1fr)}
+textarea{width:100%;margin:8px 0 10px;padding:12px 14px;border:0;border-radius:18px;background:var(--carta);color:var(--tinta);font:500 16px Chillax;resize:none;box-shadow:var(--hundido)}
+
+/* la rueda de los meses */
+header h1{transform-origin:50% 200px}
+#vista{transform-origin:50% 500px}
+header h1{position:relative}
+html,body{overflow-x:clip}
+/* fijos por pagar */
+.pagos{border-radius:26px;padding:14px 16px 10px;margin-top:10px;background:var(--carta);box-shadow:var(--relieve)}
+.pagos h2{display:flex;justify-content:space-between;align-items:baseline;font:600 16px Chillax;margin:0 2px 4px}
+.pagos h2 b{font:400 24px Tanker}
+.pagos ul{list-style:none}
+.pago{display:grid;grid-template-columns:28px 1fr auto;gap:12px;align-items:center;width:100%;min-height:46px;text-align:left;font-weight:500}
+.pago i{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;box-shadow:inset 0 0 0 2px var(--suave)}
+.pago i svg{width:18px;height:18px;opacity:0;scale:.4;transition:.25s var(--muelle)}
+.pago[aria-pressed=true] i{background:var(--coral);box-shadow:none}
+.pago[aria-pressed=true] i svg{opacity:1;scale:1;color:var(--sobre)}
+.pago[aria-pressed=true] span{color:var(--suave);text-decoration:line-through}
+.pago b{font:400 19px Tanker}
+.pagos .enlace{min-height:38px;font-size:13px}

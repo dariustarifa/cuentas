@@ -23,6 +23,15 @@ const DIAS_DE_CLASE = 175; // curso escolar, aproximado
 const esBizum = i => i.bizum === true || i.cat === 'bizum';
 const valor = i => esBizum(i) ? -i.cents : i.cents;
 const sumar = lista => lista.reduce((s, i) => s + valor(i), 0);
+const sumaDe = lista => lista.reduce((s, c) => s + c, 0);
+// «60 € de Mercadona, de los cuales carne 6,75 + 3,93»: partes = { carne: [675, 393] }.
+// Devuelve [[grupo, céntimos]]; lo no repartido queda en el detalle del apunte (o en '').
+function reparto(i) {
+  if (!i.partes) return [[i.sub ?? '', valor(i)]];
+  const lista = Object.entries(i.partes).map(([s, c]) => [s, esBizum(i) ? -sumaDe(c) : sumaDe(c)]);
+  const resto = valor(i) - sumaDe(lista.map(p => p[1]));
+  return resto ? [...lista, [i.sub ?? '', resto]] : lista;
+}
 
 // Valida datos de fuera (copia importada o almacenamiento): devuelve null si no cuadran.
 function validar(d) {
@@ -31,10 +40,12 @@ function validar(d) {
   for (const [k, m] of Object.entries(d.months)) {
     if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(k) || !Number.isInteger(m.budget) || !Array.isArray(m.items)) return null;
     if (!m.items.every(i => Object.hasOwn(CATS, i.cat) && Number.isInteger(i.cents) && texto(i.id) && texto(i.name) && /^(\d{4}-\d\d-\d\d)?$/.test(i.date)
-      && (i.sub === undefined || texto(i.sub)) && (i.foto === undefined || texto(i.foto)) && (i.comp === undefined || texto(i.comp)))) return null;
+      && (i.sub === undefined || texto(i.sub)) && (i.foto === undefined || texto(i.foto)) && (i.comp === undefined || texto(i.comp))
+      && (i.partes === undefined || (!!i.partes && Object.entries(i.partes).every(([s, c]) => Object.hasOwn(SUBS.compras, s) && Array.isArray(c) && c.every(Number.isInteger)))))) return null;
   }
   if (d.fijos !== undefined && !(Array.isArray(d.fijos) && d.fijos.every(f => texto(f.name) && Number.isInteger(f.cents) && (f.cada === 1 || f.cada === 3) && /^\d{4}-\d\d$/.test(f.desde)))) return null;
   if (d.meta !== undefined && !Number.isInteger(d.meta)) return null;
+  if (d.plan !== undefined && !(Number.isInteger(d.plan?.mes) && Number.isInteger(d.plan.tres) && /^\d{4}-\d\d$/.test(d.plan.desde))) return null;
   return d;
 }
 
@@ -64,9 +75,15 @@ function ponerFijos(d, mes) {
   return faltan.length;
 }
 
+// con plan: una cifra cada mes y otra mayor uno de cada tres
+function presupuestoDe(d, mes) {
+  const n = d.plan ? distancia(d.plan.desde, mes) : -1;
+  return n < 0 ? undefined : n % 3 ? d.plan.mes : d.plan.tres;
+}
+
 function crearMes(d, mes) {
   const previo = d.months[Object.keys(d.months).filter(k => k < mes).sort().pop()];
-  d.months[mes] = { budget: previo?.budget ?? 50000, items: [] };
+  d.months[mes] = { budget: presupuestoDe(d, mes) ?? previo?.budget ?? 50000, items: [] };
   ponerFijos(d, mes);
 }
 
@@ -105,4 +122,4 @@ function racha(d, hoy) {
   return Math.max(0, Math.round((Date.parse(hoy) - Date.parse(desde)) / 864e5));
 }
 
-if (typeof module !== 'undefined') module.exports = { CATS, SUBS, MESES, validar, completar, ponerFijos, crearMes, totales, topeHoy, racha };
+if (typeof module !== 'undefined') module.exports = { CATS, SUBS, MESES, reparto, validar, completar, ponerFijos, presupuestoDe, crearMes, totales, topeHoy, racha };

@@ -13,6 +13,42 @@ const PALABRAS = [
 const sinTildes = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const clasificar = nombre => PALABRAS.find(([, r]) => r.test(sinTildes(nombre)))?.[0] ?? 'comida';
 
+// Memoria propia: lo que corriges una vez se aplica la siguiente, aunque el lector se equivoque en alguna letra.
+const clave = s => sinTildes(s).replace(/[^a-z0-9]/g, '');
+const parejas = s => Array.from({ length: Math.max(0, s.length - 1) }, (_, n) => s.slice(n, n + 2));
+function parecido(a, b) {
+  const x = parejas(a), y = parejas(b);
+  if (!x.length || !y.length) return +(a === b);
+  const quedan = [...y];
+  const iguales = x.filter(p => { const n = quedan.indexOf(p); return n >= 0 && quedan.splice(n, 1); }).length;
+  return 2 * iguales / (x.length + y.length);
+}
+function recordar(memoria, nombre) {
+  const k = clave(nombre);
+  let mejor = null, nota = .8; // por debajo de esto ya es otro producto
+  for (const [otra, dato] of Object.entries(memoria ?? {})) {
+    const p = otra === k ? 1 : parecido(k, otra);
+    if (p >= nota) { mejor = dato; nota = p; }
+  }
+  return mejor;
+}
+
+// El iPhone, al copiar el texto de un ticket, suele dar primero todos los nombres y luego todos los precios.
+const SOLO_PRECIO = /^(\d{1,4}[.,]\d{2})\s*€?\s*[a-e*]?$/i;
+function porColumnas(texto) {
+  const filas = texto.split('\n').map(f => f.trim()).filter(Boolean);
+  const primero = filas.findIndex((f, n) => SOLO_PRECIO.test(f) && SOLO_PRECIO.test(filas[n + 1] ?? ''));
+  if (primero < 0) return null;
+  const precios = [];
+  for (let n = primero; n < filas.length && SOLO_PRECIO.test(filas[n]); n++) precios.push(aCentimos(filas[n].match(SOLO_PRECIO)[1]));
+  const nombres = filas.slice(0, primero).filter(f => /[a-záéíóúñ]{3}/i.test(f) && !/total|\biva\b|importe|descripci/i.test(f));
+  let total = null;
+  const suma = precios.slice(0, -1).reduce((s, c) => s + c, 0);
+  if (precios.length > 2 && precios.at(-1) === suma) total = precios.pop();
+  const n = Math.min(precios.length, nombres.length);
+  return { total, lineas: nombres.slice(-n).map((x, i) => { const nombre = x.replace(/^\d{1,2}\s+/, '').slice(0, 60); return { nombre, cents: precios[i], grupo: clasificar(nombre) }; }) };
+}
+
 // Del texto leído saca las líneas «nombre ... precio» y el total.
 const aCentimos = p => Math.round(Number(p.replace(/\s/g, '').replace(',', '.')) * 100);
 function leerLineas(texto) {
@@ -37,6 +73,7 @@ function leerLineas(texto) {
     suelto = '';
     if (cents > 0 && /[a-záéíóúñ]{2}/i.test(nombre)) lineas.push({ nombre: nombre.slice(0, 60), cents, grupo: clasificar(nombre) });
   }
+  if (lineas.length < 2) { const c = porColumnas(texto); if (c && c.lineas.length > lineas.length) return { total: c.total ?? total, lineas: c.lineas }; }
   return { total, lineas };
 }
 
@@ -112,4 +149,4 @@ const guardarFoto = (id, blob) => almacenFotos('readwrite', s => s.put(blob, id)
 const sacarFoto = id => almacenFotos('readonly', s => s.get(id));
 const quitarFoto = id => almacenFotos('readwrite', s => s.delete(id));
 
-if (typeof module !== 'undefined') module.exports = { clasificar, leerLineas };
+if (typeof module !== 'undefined') module.exports = { clasificar, leerLineas, clave, recordar };

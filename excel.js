@@ -3,7 +3,7 @@
 const M_ = typeof module !== 'undefined' ? require('./modelo.js') : null;
 const modelo = () => M_ ?? { CATS, SUBS, MESES, totales, validar };
 
-const COLUMNAS = ['Mes', 'Día', 'Tipo', 'Categoría', 'Detalle', 'Concepto', 'Importe', 'Se compensa con', 'Fuera del presupuesto', 'Cuenta', 'Descripción del banco', 'Id'];
+const COLUMNAS = ['Mes', 'Día', 'Tipo', 'Categoría', 'Detalle', 'Concepto', 'Importe', 'Se compensa con', 'Fuera del presupuesto', 'Cuenta', 'Descripción del banco', 'Id', 'De los cuales'];
 const esDevolucion = i => i.bizum === true || i.cat === 'bizum';
 
 function crearExcel(datos) {
@@ -25,7 +25,7 @@ function crearExcel(datos) {
   const movimientos = [cabeza(COLUMNAS), ...todos.map(([k, i]) => [
     texto(k),
     i.date ? numero(Date.parse(i.date) / 864e5 + 25569, FECHA) : null,
-    texto(esDevolucion(i) ? 'Te devuelven' : i.envio ? 'Bizum enviado' : 'Gasto'),
+    texto(esDevolucion(i) ? (i.medio === 'devuelto' ? 'Devolución' : 'Te devuelven') : i.envio ? 'Bizum enviado' : 'Gasto'),
     texto(CATS[i.cat][0]),
     texto(SUBS[i.cat]?.[i.sub] ?? ''),
     texto(i.name),
@@ -35,6 +35,7 @@ function crearExcel(datos) {
     texto(i.cuenta ?? ''),
     texto(i.detalle ?? ''),
     texto(i.id),
+    texto(Object.entries(i.partes ?? {}).map(([s, c]) => `${SUBS.compras[s]}: ${c.map(x => (x / 100).toFixed(2).replace('.', ',')).join(' + ')}`).join('; ')),
   ])];
   const fin = Math.max(2, movimientos.length);
   const col = c => `Movimientos!$${c}$2:$${c}$${fin}`;
@@ -70,16 +71,18 @@ function crearExcel(datos) {
       return [...m].sort((a, b) => b[1][1] - a[1][1]).map(([n, [veces, total]]) => [texto(nombreMes(k)), texto(n), numero(veces, 0), numero(total / 100)]);
     })];
 
-  const meses = [cabeza(['Mes', 'Presupuesto', 'Colchón']), ...claves.map((k, c) => [texto(k), numero(datos.months[k].budget / 100), c ? null : numero((datos.meta ?? 0) / 100)])];
+  const p = datos.plan;
+  const meses = [cabeza(['Mes', 'Presupuesto', 'Colchón', 'Cada mes', 'Cada 3 meses', 'Desde']), ...claves.map((k, c) => [texto(k), numero(datos.months[k].budget / 100), c ? null : numero((datos.meta ?? 0) / 100),
+    ...(c || !p ? [] : [numero(p.mes / 100), numero(p.tres / 100), texto(p.desde)])])];
   const fijos = [cabeza(['Gasto fijo', 'Importe', 'Cada cuántos meses', 'Desde', 'Detalle']),
     ...(datos.fijos ?? []).map(f => [texto(f.name), numero(f.cents / 100), numero(f.cada, 0), texto(f.desde), texto(SUBS.fijos[f.sub] ?? '')])];
 
   const hojas = [
     ['Resumen', hoja([38, ...claves.map(() => 17)], resumen)],
-    ['Movimientos', hoja([9, 12, 14, 13, 18, 38, 11, 25, 12, 15, 70, 12], movimientos, true)],
+    ['Movimientos', hoja([9, 12, 14, 13, 18, 38, 11, 25, 12, 15, 70, 12, 45], movimientos, true)],
     ['Por sitio', hoja([17, 40, 8, 13], sitios, true)],
     ['Se compensan', hoja([17, 30, 13, 16, 13], compensan)],
-    ['Meses', hoja([10, 15, 12], meses)],
+    ['Meses', hoja([10, 15, 12, 12, 15, 10], meses)],
     ['Fijos', hoja([24, 12, 20, 10, 14], fijos)],
   ];
 
@@ -153,7 +156,7 @@ async function leerExcel(bytes) {
   if (!h.Movimientos) throw new Error('sin la hoja Movimientos');
   const cab = h.Movimientos[0];
   const col = n => cab.indexOf(n);
-  const [cMes, cDia, cTipo, cCat, cSub, cNom, cImp, cComp, cFuera, cCuenta, cDet, cId] = COLUMNAS.map(col);
+  const [cMes, cDia, cTipo, cCat, cSub, cNom, cImp, cComp, cFuera, cCuenta, cDet, cId, cPartes] = COLUMNAS.map(col);
   if (cImp < 0 || cCat < 0) throw new Error('faltan columnas');
   const llano = s => String(s ?? '').trim().toLowerCase();
   const claveDe = (tabla, nombre) => Object.keys(tabla).find(k => llano(Array.isArray(tabla[k]) ? tabla[k][0] : tabla[k]) === llano(nombre));
@@ -164,6 +167,7 @@ async function leerExcel(bytes) {
     if (!f[0]) continue;
     d.months[mesDe(f[0])] = { budget: Math.round((+f[1] || 0) * 100), items: [] };
     if (typeof f[2] === 'number') d.meta = Math.round(f[2] * 100);
+    if (typeof f[3] === 'number' && typeof f[4] === 'number') d.plan = { mes: Math.round(f[3] * 100), tres: Math.round(f[4] * 100), desde: mesDe(f[5]) };
   }
   h.Movimientos.slice(1).forEach((f, n) => {
     if (f[cImp] === undefined || f[cImp] === '') return;
@@ -179,6 +183,12 @@ async function leerExcel(bytes) {
     if (/^s[ií]/.test(llano(f[cFuera]))) i.fuera = true;
     if (f[cCuenta]) i.cuenta = String(f[cCuenta]);
     if (f[cDet]) i.detalle = String(f[cDet]);
+    if (llano(f[cTipo]) === 'devolución') i.medio = 'devuelto';
+    const partes = String(f[cPartes] ?? '').split(';').map(p => {
+      const [nombre, cifras = ''] = p.split(':');
+      return [claveDe(SUBS.compras, nombre), cifras.split('+').map(x => Math.round(parseFloat(x.replace(',', '.')) * 100)).filter(Boolean)];
+    }).filter(p => p[0] && p[1].length);
+    if (partes.length) i.partes = Object.fromEntries(partes);
     (d.months[mes] ??= { budget: 50000, items: [] }).items.push(i);
   });
   if (h.Fijos) d.fijos = h.Fijos.slice(1).filter(f => f[0]).map(f => ({ name: String(f[0]), cents: Math.round((+f[1] || 0) * 100), cada: +f[2] === 3 ? 3 : 1, desde: mesDe(f[3]), sub: claveDe(SUBS.fijos, f[4]) ?? 'cuota' }));
