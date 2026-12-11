@@ -45,6 +45,7 @@ h1 em{font:500 .6em Chillax;color:var(--suave);letter-spacing:0}
 .frenos li{display:flex;flex-direction:column-reverse;justify-content:flex-end;gap:6px;padding:16px 18px;border-radius:24px;background:var(--rosa)}
 .frenos li:first-child{grid-column:1/-1;flex-direction:row;justify-content:space-between;align-items:center;background:var(--sol)}
 .frenos li:last-child{background:var(--menta)}
+.frenos li:nth-child(2):last-child{grid-column:1/-1}
 .frenos li>span{display:flex;flex-direction:column;min-width:0}
 .frenos b{font-weight:600;font-size:16px}
 .frenos small{font-size:13px;font-weight:500}

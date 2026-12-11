@@ -71,11 +71,11 @@ function vistaInicio(m) {
   const t = totales(m);
   const parte = m.budget ? Math.max(0, Math.min(1, t.queda / m.budget)) * 100 : 0;
   const [e, d] = fmt(Math.abs(t.queda)).split(',');
-  return `<button class="deposito" data-tab="gastos" aria-label="${t.queda < 0 ? 'Te has pasado' : 'Te quedan'} ${eur(Math.abs(t.queda))}. Ver en qué se ha ido">
-      <span class="voz">${t.queda < 0 ? 'Te has pasado' : 'Te quedan'}</span>
-      <strong class="cifra num${t.queda < 0 ? ' mal' : ''}">${e}<small>,${d} €</small></strong>
+  return `<button class="deposito" data-tab="gastos" aria-label="${t.queda < 0 ? 'Salieron de tu hucha' : 'Te quedan'} ${eur(Math.abs(t.queda))}. Ver en qué se ha ido">
+      <span class="voz">${t.queda < 0 ? 'Salieron de tu hucha' : 'Te quedan'}</span>
+      <strong class="cifra num">${e}<small>,${d} €</small></strong>
       <span class="barra"><i style="--w:${parte}%"></i></span>
-      <span class="pie">de ${eur(m.budget)}</span>
+      <span class="pie">${t.queda < 0 ? 'además de los' : 'de'} ${eur(m.budget)}</span>
     </button>
     ${frenos(m)}
     <div class="acciones">
