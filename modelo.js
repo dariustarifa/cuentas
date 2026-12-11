@@ -1,14 +1,14 @@
 // Las cuentas: categorías, cálculos y fijos. Sin nada de pantalla. Importes siempre en céntimos.
 // clave: [nombre, color, icono]
 const CATS = {
-  compras: ['Compras', '#ffbfac', '<path class="f" d="M5.5 8.5h13l1 9.2a2.5 2.5 0 01-2.5 2.8H7a2.5 2.5 0 01-2.5-2.8z"/><path d="M8.5 11V7.5a3.5 3.5 0 017 0V11"/>'],
-  caprichos: ['Antojos', '#ff9c83', '<path class="f" d="M12 3.5a8.5 8.5 0 108.5 8.5 3.5 3.5 0 01-4-4 3.5 3.5 0 01-4.500-4.500z"/><path d="M8.5 10h.01M10 15.500h.01M15 14h.01"/>'],
-  transporte: ['Transporte', '#ffcdbf', '<rect class="f" x="4.500" y="3.500" width="15" height="14.500" rx="4"/><path d="M4.500 11h15M8 18v2.500M16 18v2.500M8.500 14.500h.01M15.500 14.500h.01"/>'],
-  restaurante: ['Restaurante', '#ffb09a', '<path class="f" d="M17.500 3.500c-2.500 1-4 3.800-4 7.5 0 1.600 1 2.500 2.500 2.500h1.5z"/><path d="M17.500 13.500v7M7 3.500v17M4.500 3.500V8a2.500 2.500 0 005 0V3.500"/>'],
-  fijos: ['Fijos', '#ffdbd0', '<rect class="f" x="4" y="5" width="16" height="15.500" rx="4.500"/><path d="M8.500 3v4M15.500 3v4M4.500 10h15M9 15l2 2 4-4"/>'],
-  imprevistos: ['Imprevistos', '#ff8a6c', '<path class="f" d="M13.500 3L5.8 12.600c-.5.700 0 1.600.9 1.600H11l-.8 6.8 8-10c.5-.700 0-1.600-.9-1.600H13z"/>'],
-  otros: ['Otros', '#ffe6de', '<rect class="f" x="3.500" y="3.500" width="7" height="7" rx="2.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="3.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="3.500"/><rect class="f" x="13.500" y="13.500" width="7" height="7" rx="2.500"/>'],
-  bizum: ['Bizum', '#ffcdbf', '<circle class="f" cx="12" cy="12" r="9"/><path d="M8 10h8l-2.500-2.500M16 14H8l2.500 2.500"/>'],
+  compras: ['Compras', 'var(--t1)', '<path class="f" d="M5.5 8.5h13l1 9.2a2.5 2.5 0 01-2.5 2.8H7a2.5 2.5 0 01-2.5-2.8z"/><path d="M8.5 11V7.5a3.5 3.5 0 017 0V11"/>'],
+  caprichos: ['Antojos', 'var(--t2)', '<path class="f" d="M12 3.5a8.5 8.5 0 108.5 8.5 3.5 3.5 0 01-4-4 3.5 3.5 0 01-4.500-4.500z"/><path d="M8.5 10h.01M10 15.500h.01M15 14h.01"/>'],
+  transporte: ['Transporte', 'var(--t3)', '<rect class="f" x="4.500" y="3.500" width="15" height="14.500" rx="4"/><path d="M4.500 11h15M8 18v2.500M16 18v2.500M8.500 14.500h.01M15.500 14.500h.01"/>'],
+  restaurante: ['Restaurante', 'var(--t4)', '<path class="f" d="M17.500 3.500c-2.500 1-4 3.800-4 7.5 0 1.600 1 2.500 2.500 2.500h1.5z"/><path d="M17.500 13.500v7M7 3.500v17M4.500 3.500V8a2.500 2.500 0 005 0V3.500"/>'],
+  fijos: ['Fijos', 'var(--t5)', '<rect class="f" x="4" y="5" width="16" height="15.500" rx="4.500"/><path d="M8.500 3v4M15.500 3v4M4.500 10h15M9 15l2 2 4-4"/>'],
+  imprevistos: ['Imprevistos', 'var(--t6)', '<path class="f" d="M13.500 3L5.8 12.600c-.5.700 0 1.600.9 1.600H11l-.8 6.8 8-10c.5-.700 0-1.600-.9-1.600H13z"/>'],
+  otros: ['Otros', 'var(--t7)', '<rect class="f" x="3.500" y="3.500" width="7" height="7" rx="2.500"/><rect x="13.500" y="3.500" width="7" height="7" rx="3.500"/><rect x="3.500" y="13.500" width="7" height="7" rx="3.500"/><rect class="f" x="13.500" y="13.500" width="7" height="7" rx="2.500"/>'],
+  bizum: ['Bizum', 'var(--t3)', '<circle class="f" cx="12" cy="12" r="9"/><path d="M8 10h8l-2.500-2.500M16 14H8l2.500 2.500"/>'],
 };
 const SUBS = {
   compras: { carne: 'Carne y pescado', verdura: 'Verdura', fruta: 'Fruta', carbo: 'Carbohidratos', lacteos: 'Lácteos', comida: 'Otra comida', casa: 'Casa e higiene' },

@@ -51,14 +51,18 @@ let ver = 'tipo', busca = '', filtro = 'todo', antesQueda = null;
 function frenos(m) {
   const t = totales(m);
   const salvo = Math.max(0, Math.min(t.queda, datos.meta));
-  const linea = (nombre, nota, v, mal) => `<li><span><b>${nombre}</b><small>${nota}</small></span><strong class="num${mal ? ' mal' : ''}">${v}</strong></li>`;
-  const colchon = linea('Colchón', `de ${redondo(datos.meta)} a salvo`, redondo(salvo));
+  const linea = (nombre, nota, v) => `<li><span><b>${nombre}</b>${nota ? `<small>${nota}</small>` : ''}</span>${v === undefined ? '' : `<strong class="num">${v}</strong>`}</li>`;
+  const colchon = linea(salvo >= datos.meta ? 'de colchón' : `de ${redondo(datos.meta)} de colchón`, '', redondo(salvo));
   if (mes !== esteMes()) return `<ul class="frenos">${linea('Antojos', `en ${nombreMes(mes)}`, eur(t.por.caprichos))}${colchon}</ul>`;
   const tope = topeHoy(m, datos.meta, hoy());
   const dias = racha(datos, hoy());
+  // sin cifra a propósito: ver «puedes gastar X» invita a gastarlo
+  const calma = tope.alDia <= 0 ? ['Con calma', 'Estos días, tira de lo que hay en casa']
+    : tope.hoy < tope.alDia ? ['Por hoy ya está', 'Mañana se empieza de nuevo']
+    : ['Hoy no hace falta gastar', 'Todo en orden, tu colchón sigue a salvo'];
   return `<ul class="frenos">
-    ${linea(tope.hoy > 0 ? 'Hoy puedes gastar' : 'Hoy, mejor nada', tope.hoy >= 0 ? (tope.dias === 1 ? 'Último día del mes' : `Quedan ${tope.dias} días de mes`) : `Te has pasado ${eur(-tope.hoy)}`, eur(Math.max(0, tope.hoy)), tope.hoy <= 0)}
-    ${linea('Sin antojos', dias === 1 ? 'día seguido' : 'días seguidos', dias)}
+    ${linea(...calma)}
+    ${linea('sin antojos', '', dias === 1 ? '1 día' : `${dias} días`)}
     ${colchon}
   </ul>`;
 }
@@ -90,7 +94,8 @@ function vistaGastos(m) {
   const mayor = Math.max(1, ...cats.map(k => t.por[k]));
   const casa = sumar(m.items.filter(i => i.cat === 'compras' && i.sub === 'casa' && !i.comp && !i.fuera));
   const comida = t.por.compras - casa;
-  const cabeza = `<div class="segmentos" role="group" aria-label="Cómo verlo">${[['tipo', 'Por tipo'], ['sitio', 'Por sitio'], ['dia', 'Día a día']].map(([k, n]) => `<button data-ver="${k}" aria-pressed="${ver === k}">${n}</button>`).join('')}</div>`;
+  const cabeza = `<div class="segmentos" role="group" aria-label="Cómo verlo">${[['tipo', 'Por tipo'], ['sitio', 'Por sitio'], ['dia', 'Día a día'], ['extras', 'Extras']].map(([k, n]) => `<button data-ver="${k}" aria-pressed="${ver === k}">${n}</button>`).join('')}</div>`;
+  if (ver === 'extras') return cabeza + vistaExtras(t);
   if (ver === 'sitio') return `${cabeza}<ul class="lista">${sitios(m).map(([n, x]) => filaBarra(`data-sitio="${esc(n)}"`, icono(x.cat), `${esc(n)}${x.lista.length > 1 ? ` <em>×${x.lista.length}</em>` : ''}`, x.total, sitios(m)[0][1].total, CATS[x.cat][1])).join('') || '<li class="hueco">Todavía no has gastado nada.</li>'}</ul>`;
   if (ver === 'dia') return `${cabeza}<input class="buscar" type="search" placeholder="Buscar un gasto" aria-label="Buscar un gasto" value="${esc(busca)}"><div id="dias">${diaADia(m)}</div>`;
   return `${cabeza}
@@ -98,8 +103,19 @@ function vistaGastos(m) {
     <ul class="lista">${cats.map(k => filaBarra(`data-cat="${k}"`, icono(k), CATS[k][0], t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
     ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor, CATS.bizum[1]) : ''}</ul>
     ${t.guardado ? `<p class="nota voz">Además has invertido ${eur(t.guardado)}. Eso no es gasto.</p>` : ''}
-    ${t.comp.length ? `<h3 class="dia"><span>Se compensan</span></h3><ul class="lista">${t.comp.map(g => `<li><button class="fila compensa" data-comp="${esc(g.nombre)}"><span><b>${esc(g.nombre)}</b><small>Pagaste ${eur(g.pagado)}, te dieron ${eur(g.devuelto)}</small></span><span class="num">${g.cuesta < 0 ? '+' : ''}${eur(Math.abs(g.cuesta))}</span></button></li>`).join('')}</ul>` : ''}
     ${m.items.some(i => i.fuera) ? `<h3 class="dia"><span>Fuera del presupuesto</span><span class="num">${eur(t.fuera)}</span></h3><ul class="lista">${recientes(m.items.filter(i => i.fuera)).map(fila).join('')}</ul>` : ''}`;
+}
+
+// lo que no es gasto normal: entra dinero para algo y se ve al lado lo que pagaste por ello
+function vistaExtras(t) {
+  if (!t.comp.length) return '<p class="hueco">Este mes no hay gastos que te compensen.</p>';
+  const pagado = t.comp.reduce((s, g) => s + g.pagado, 0), devuelto = t.comp.reduce((s, g) => s + g.devuelto, 0);
+  const saldo = c => c === 0 ? 'En paz' : c > 0 ? `Pones ${eur(c)}` : `Sobran ${eur(-c)}`;
+  return `<div class="versus vidrio"><span><small>Te han dado</small><b class="num">${eur(devuelto)}</b></span><span><small>Has pagado</small><b class="num">${eur(pagado)}</b></span></div>
+    <ul class="lista">${t.comp.map(g => `<li><button class="grupo" data-comp="${esc(g.nombre)}">
+      <span><b>${esc(g.nombre)}</b><em>${saldo(g.cuesta)}</em></span>
+      ${g.items.slice().sort((a, b) => esBizum(b) - esBizum(a)).map(i => `<span class="mov"><span>${esc(i.name || CATS[i.cat][0])}</span><span class="num">${esBizum(i) ? '+' : '−'}${eur(i.cents)}</span></span>`).join('')}
+    </button></li>`).join('')}</ul>`;
 }
 
 // cuánto se va en cada sitio (sin lo que se compensa ni lo de fuera)
@@ -144,8 +160,12 @@ function vistaArchivo() {
       <button data-accion="captura" aria-label="Guardar capturas">${svg(CAPTURA)}</button>
     </div>
     <div class="segmentos" role="group" aria-label="Filtrar">${[['todo', 'Todo'], ['ticket', 'Tickets'], ['captura', 'Capturas']].map(([k, n]) => `<button data-filtro="${k}" aria-pressed="${filtro === k}">${n}</button>`).join('')}</div>
-    ${lista.length ? `<ul class="galeria">${lista.map(a => `<li><button data-doc="${esc(a.id)}" aria-label="${a.tipo === 'ticket' ? 'Ticket' : 'Captura'} ${fechaCorta(a.fecha)}"><img data-img="${esc(a.id)}" alt=""><span>${a.fecha ? `${+a.fecha.slice(8)} ${nombreMes(a.fecha.slice(0, 7)).slice(0, 3)}` : 'sin día'}</span></button></li>`).join('')}</ul>` : '<p class="hueco">Aquí se quedan tus tickets y capturas. No salen de tu móvil.</p>'}`;
+    ${lista.length ? [...new Set(lista.map(a => a.fecha.slice(0, 7)))].map(k => {
+      const suyas = lista.filter(a => a.fecha.slice(0, 7) === k);
+      return `<h3 class="dia"><span>${k ? `${MESES[+k.slice(5) - 1]} ${k.slice(0, 4)}` : 'Sin día'}</span><span>${suyas.length}</span></h3><ul class="galeria">${suyas.map(miniatura).join('')}</ul>`;
+    }).join('') : '<p class="hueco">Aquí se quedan tus tickets y capturas. No salen de tu móvil.</p>'}`;
 }
+const miniatura = a => `<li><button data-doc="${esc(a.id)}" aria-label="${a.tipo === 'ticket' ? 'Ticket' : 'Captura'} ${fechaCorta(a.fecha)}"><img data-img="${esc(a.id)}" alt=""><span>${a.fecha ? `${+a.fecha.slice(8)} ${nombreMes(a.fecha.slice(0, 7)).slice(0, 3)}` : 'sin día'}</span></button></li>`;
 
 let urls = [];
 function cargarMiniaturas() {
@@ -183,11 +203,12 @@ async function verFoto(id) {
 function vistaMas() {
   const fila = (accion, color, dibujo, titulo) => `<li><button data-accion="${accion}"><span class="ico" style="--c:var(--${color})">${svg(dibujo)}</span><b>${titulo}</b>${svg(FLECHA)}</button></li>`;
   return `<ul class="menu">
+    ${fila('aspecto', 'sol', '<circle class="f" cx="12" cy="12" r="8.500"/><path d="M12 3.500v17a8.500 8.500 0 000-17z"/>', 'Aspecto')}
     ${fila('presupuesto', 'sol', '<rect class="f" x="3.500" y="6" width="17" height="13.500" rx="4"/><path d="M6 6l9-2.500 1 2.500M16 13h.01"/>', 'Presupuesto')}
     ${fila('fijos', 'lila', CATS.fijos[2], 'Gastos fijos')}
     ${fila('subir', 'sol', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 15V4M7.500 8L12 3.500 16.500 8"/>', 'Subir Excel')}
     ${fila('excel', 'menta', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 3.500v11M7.500 10.500L12 15l4.500-4.500"/>', 'Descargar Excel')}
-    ${fila('copias', 'cielo', '<path class="f" d="M12 3.500l7.500 3v5c0 4.500-3 7.700-7.500 9-4.500-1.300-7.500-4.500-7.500-9v-5z"/><path d="M8.8 12l2.300 2.300 4.200-4.300"/>', 'Copia de seguridad')}
+    ${fila('copias', 'sol', '<path class="f" d="M12 3.500l7.500 3v5c0 4.500-3 7.700-7.500 9-4.500-1.300-7.500-4.500-7.500-9v-5z"/><path d="M8.8 12l2.300 2.300 4.200-4.300"/>', 'Copia de seguridad')}
   </ul>`;
 }
 
@@ -239,6 +260,12 @@ function animar() {
 }
 function ir(donde) { tab = donde; if (tab === 'inicio') antesQueda = null; scrollTo(0, 0); pintar(); animar(); }
 
+function cambiarMes(n) {
+  mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + n, 1)).toISOString().slice(0, 7);
+  ir(tab);
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) $('#vista').animate([{ transform: `translateX(${n * 60}px)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
+}
+
 /* ---------- hojas ---------- */
 let tCierre;
 function abrir(html) {
@@ -260,7 +287,7 @@ const recientes = lista => lista.slice().reverse().sort((a, b) => b.date.localeC
 const fechaCorta = f => f ? `${+f.slice(8)} de ${MESES[+f.slice(5, 7) - 1].toLowerCase()}` : '';
 const fila = i => {
   const titulo = i.name || nombreSub(i) || CATS[i.cat][0];
-  const sub = [i.fuera ? 'Fuera' : '', esBizum(i) ? 'Te devuelven' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', fechaCorta(i.date), i.cuenta ?? ''].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
+  const sub = [i.fuera ? 'Fuera' : '', esBizum(i) ? 'Te devuelven' : '', titulo !== CATS[i.cat][0] ? CATS[i.cat][0] : '', i.date ? `${+i.date.slice(8)} ${nombreMes(i.date.slice(0, 7)).slice(0, 3)}` : ''].filter((v, n, a) => v && v !== titulo && a.indexOf(v) === n).join(' · ');
   return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${icono(esBizum(i) ? 'bizum' : i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
@@ -477,12 +504,42 @@ function hojaFijos() {
       <div class="botones"><button class="secundario" data-accion="nuevofijo">Añadir fijo</button>${m ? `<button class="secundario" data-accion="fijosya">Apuntar los que faltan en ${nombreMes(mes)}</button>` : ''}</div>
     </section>`);
 }
-function hojaCopias() {
+/* ---------- copia completa: cuentas, tickets, capturas y aspecto en un solo archivo ---------- */
+const aTexto = blob => new Promise((ok, mal) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = mal; r.readAsDataURL(blob); });
+async function hacerCopia() {
+  const fotos = {};
+  for (const a of archivo()) {
+    try { const b = await sacarFoto(a.id); if (b) fotos[a.id] = await aTexto(b); } catch {}
+  }
+  return JSON.stringify({ ...datos, archivo: archivo(), fotos, aspecto: leerAspecto() });
+}
+async function traerImagenes(lista, fotos) {
+  const buenas = (Array.isArray(lista) ? lista : []).filter(a => typeof a?.id === 'string')
+    .map(a => ({ id: a.id, tipo: a.tipo === 'ticket' ? 'ticket' : 'captura', fecha: /^\d{4}-\d\d-\d\d$/.test(a.fecha) ? a.fecha : '' }));
+  let fallos = 0;
+  for (const [id, url] of Object.entries(fotos ?? {})) {
+    if (!String(url).startsWith('data:image/')) continue;
+    try { await guardarFoto(id, await (await fetch(url)).blob()); } catch { fallos++; }
+  }
+  ponerArchivo([...buenas, ...archivo().filter(a => !buenas.some(b => b.id === a.id))]);
+  return fallos;
+}
+
+// el archivo se prepara al abrir: el iPhone solo deja compartir si no hay espera entre el toque y la hoja
+let copiaLista = null;
+async function hojaCopias() {
+  copiaLista = null;
   abrir(`${cabecera('Copia de seguridad')}
-    <section><p>Tus cuentas se guardan solo en este dispositivo. La copia no lleva las fotos.</p><div class="botones">
-      <button class="principal" data-accion="copia">Guardar copia</button>
+    <section><p>Todo se guarda dentro de la app. La copia lleva tus cuentas y tus tickets: guárdala y tráela si cambias de móvil.</p><div class="botones">
+      <button class="principal" data-accion="copia" disabled>Preparando…</button>
       <label class="secundario">Traer copia<input type="file" accept=".json,application/json" data-importar class="oculto"></label>
-    </div></section>`);
+    </div><p id="cuantas"></p></section>`);
+  copiaLista = await hacerCopia();
+  const b = $('[data-accion=copia]');
+  if (!b) return;
+  b.disabled = false; b.textContent = 'Guardar copia';
+  const n = archivo().length;
+  $('#cuantas').textContent = n === 1 ? 'Incluye 1 imagen.' : `Incluye ${n} imágenes.`;
 }
 // repinta ajustes sin perder el sitio
 function reajustes() { const y = $('#hoja').scrollTop; hojaFijos(); $('#hoja').scrollTop = y; pintar(); }
@@ -501,6 +558,13 @@ async function entregar(contenido, nombre, tipo) {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+function hojaAspecto() {
+  const a = leerAspecto();
+  abrir(`${cabecera('Aspecto')}
+    <div class="segmentos" role="group" aria-label="Claro u oscuro">${[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([k, n]) => `<button data-tema="${k}" aria-pressed="${a.tema === k}">${n}</button>`).join('')}</div>
+    <div class="colores" role="group" aria-label="Color">${Object.entries(COLORES).map(([k, v]) => `<button class="color" data-color="${k}" style="--m:${v}" aria-label="${k}" aria-pressed="${a.color === k}"></button>`).join('')}</div>`);
+}
+
 /* ---------- eventos ---------- */
 const ACCIONES = {
   cerrar,
@@ -509,6 +573,7 @@ const ACCIONES = {
   presupuesto: hojaPresupuesto,
   fijos: hojaFijos,
   copias: hojaCopias,
+  aspecto: hojaAspecto,
   ticket: () => $('#foto-ticket').click(),
   captura: () => $('#foto-captura').click(),
   subir: () => $('#excel').click(),
@@ -525,7 +590,7 @@ const ACCIONES = {
     entregar(crearExcel(datos), `cuentas-${hoy()}.xlsx`, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
     avisar('Creando tu Excel');
   },
-  copia: () => entregar(JSON.stringify(datos), `cuentas-${hoy()}.json`, 'application/json'),
+  copia: () => copiaLista && entregar(copiaLista, `cuentas-${hoy()}.json`, 'application/json'),
   empezar: () => { crearMes(datos, mes); guardar(); ir('inicio'); },
   verfoto: () => verFoto(apunte.item.foto),
   linea: () => { ticket.lineas.push({ nombre: '', importe: '', grupo: 'comida', antojo: false }); repintarTicket(); },
@@ -543,7 +608,6 @@ const ACCIONES = {
 function repintarTicket() { const y = $('#hoja').scrollTop; pintarTicket(); $('#hoja').scrollTop = y; }
 
 document.addEventListener('click', e => {
-  if (e.target === $('#hoja')) return ticket ? null : cerrar(); // un ticket a medias no se cierra sin querer
   const b = e.target.closest('button');
   if (!b) return;
   const d = b.dataset;
@@ -555,9 +619,11 @@ document.addEventListener('click', e => {
   else if (d.comp) hojaGrupo(d.comp, datos.months[mes].items.filter(i => i.comp === d.comp));
   else if (d.filtro) { filtro = d.filtro; pintar(); animar(); }
   else if (d.doc) verFoto(d.doc);
-  else if (d.mes) {
-    mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + +d.mes, 1)).toISOString().slice(0, 7);
-    ir(tab);
+  else if (d.mes) cambiarMes(+d.mes);
+  else if (d.tema || d.color) {
+    const clave = d.tema ? 'tema' : 'color';
+    ponerAspecto({ [clave]: d[clave] });
+    document.querySelectorAll(`[data-${clave}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
   }
   else if (d.tecla) teclear(d.tecla);
   else if (d.tipo) { if (d.tipo !== apunte.cat) apunte.sub = ''; apunte.cat = d.tipo; refrescarApunte(); }
@@ -621,16 +687,27 @@ document.addEventListener('change', async e => {
   if (el.dataset.fechadoc) { const lista = archivo(); lista.find(a => a.id === el.dataset.fechadoc).fecha = el.value; ponerArchivo(lista); pintar(); }
   if ((el.matches('[data-importar]') || el.id === 'excel') && el.files[0]) {
     const esExcel = el.id === 'excel';
-    let d = null;
-    try { d = esExcel ? await leerExcel(new Uint8Array(await el.files[0].arrayBuffer())) : validar(JSON.parse(await el.files[0].text())); } catch {}
+    let d = null, extra = null;
+    try {
+      if (esExcel) d = await leerExcel(new Uint8Array(await el.files[0].arrayBuffer()));
+      else {
+        const { fotos, archivo: lista, aspecto, ...cuentas } = JSON.parse(await el.files[0].text());
+        d = validar(cuentas); extra = { fotos, lista, aspecto };
+      }
+    } catch {}
     el.value = '';
     if (!d) return avisar(esExcel ? 'Ese Excel no es de Cuentas' : 'Ese archivo no es una copia de Cuentas');
     const pisa = Object.keys(d.months).filter(k => datos.months[k]?.items.some(i => i.cat !== 'fijos')).length;
     if (pisa && !confirm(`La copia sustituye ${pisa === 1 ? 'un mes que ya tienes' : `${pisa} meses que ya tienes`}. ¿Seguir?`)) return;
+    // el Excel no lleva fotos: se conserva el enlace con las que ya había
+    const conFoto = new Map(Object.values(datos.months).flatMap(m => m.items).filter(i => i.foto).map(i => [i.id, i.foto]));
+    for (const i of Object.values(d.months).flatMap(m => m.items)) if (!i.foto && conFoto.has(i.id)) i.foto = conFoto.get(i.id);
+    const fallos = extra ? await traerImagenes(extra.lista, extra.fotos) : 0;
+    if (extra?.aspecto) ponerAspecto(extra.aspecto);
     Object.assign(datos.months, d.months);
     if (d.fijos) datos.fijos = d.fijos;
     if (d.meta !== undefined) datos.meta = d.meta;
-    preparar(); if ($('#hoja').open) cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); ir('inicio'); const n = Object.keys(d.months).length; avisar(n === 1 ? 'Un mes actualizado' : `${n} meses actualizados`);
+    preparar(); if ($('#hoja').open) cerrar(); mes = datos.months[esteMes()] ? esteMes() : conDatos().pop(); ir('inicio'); const n = Object.keys(d.months).length; avisar(fallos ? `Traído, pero ${fallos} imágenes no cupieron` : n === 1 ? 'Un mes actualizado' : `${n} meses actualizados`);
   }
 });
 
@@ -639,7 +716,7 @@ ir('inicio');
 /* ---------- vibración al tocar ---------- */
 // iPhone: Safari solo vibra si el dedo cambia un interruptor de verdad (iOS 18+). Va invisible encima de cada botón pequeño.
 if (matchMedia('(pointer: coarse)').matches) {
-  const BOTONES = '.teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace';
+  const BOTONES = '.color, .teclado button, .tipos button, .chip, .sentido button, .segmentos button, .acciones button, .subir button, .menu button, nav button, .principal:not(label), button.secundario, .redondo, .quitar, .peligro, .enlace';
   const poner = () => document.querySelectorAll(BOTONES).forEach(b => {
     if (b.querySelector(':scope > .toque')) return;
     const s = Object.assign(document.createElement('input'), { type: 'checkbox', className: 'toque', tabIndex: -1 });
@@ -651,4 +728,5 @@ if (matchMedia('(pointer: coarse)').matches) {
   poner();
   document.addEventListener('click', e => { if (e.target.closest('button')) navigator.vibrate?.(8); }, true); // Android
 }
+navigator.storage?.persist?.().catch(() => {});
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
