@@ -292,6 +292,14 @@ function animar() {
 function ir(donde) { tab = donde; if (tab === 'inicio') antesQueda = null; scrollTo(0, 0); pintar(); animar(); }
 
 const RUEDA = () => [$('header h1'), $('#vista')];
+// el eje de la rueda: centrado y por debajo de la pantalla, el mismo para el título y el contenido
+function ponerEje() {
+  for (const el of RUEDA()) {
+    el.style.rotate = ''; el.style.transition = 'none';
+    const r = el.getBoundingClientRect();
+    el.style.transformOrigin = `${innerWidth / 2 - r.left}px ${innerHeight * 1.25 - r.top}px`;
+  }
+}
 function girar(grados, vuelve) {
   for (const el of RUEDA()) {
     el.style.transition = vuelve ? 'rotate .3s cubic-bezier(.2,1.3,.4,1), opacity .3s' : 'none';
@@ -305,11 +313,13 @@ function cambiarMes(n, desde = 0) {
   const pasar = () => { girar(0); mes = new Date(Date.UTC(+mes.slice(0, 4), +mes.slice(5) - 1 + n, 1)).toISOString().slice(0, 7); ir(tab); };
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || document.hidden) return pasar();
   girando = true;
+  if (!desde) ponerEje();
   // el mes que se va sigue girando hasta salir; el nuevo llega tumbado y se pone vertical
   const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / 90 }, { rotate: `${-n * 50}deg`, opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }));
   setTimeout(() => {
     pasar();
     salen.forEach(a => a.cancel());
+    ponerEje();
     RUEDA().forEach(el => el.animate([{ rotate: `${n * 50}deg`, opacity: 0 }, { opacity: 1, offset: .5 }, { rotate: '0deg', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.25,.35,1)' }));
     setTimeout(() => { girando = false; navigator.vibrate?.(18); }, 300);
   }, 160);

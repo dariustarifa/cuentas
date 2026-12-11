@@ -32,17 +32,23 @@
   h.addEventListener('touchend', soltar);
   h.addEventListener('touchcancel', soltar);
 
-  let inicio = null, angulo = 0, muesca = 0;
+  let inicio = null, angulo = 0, muesca = 0, rumbo = '';
   document.addEventListener('touchstart', e => {
-    inicio = e.touches.length === 1 && !h.open && !e.target.closest('nav, input, select') && (tab === 'inicio' || tab === 'gastos') ? e.touches[0] : null;
-    angulo = muesca = 0;
+    inicio = e.touches.length === 1 && !h.open && !e.target.closest('nav, input:not(.tic), select') && (tab === 'inicio' || tab === 'gastos') ? e.touches[0] : null;
+    angulo = muesca = 0; rumbo = '';
   }, { passive: true });
   // la rueda sigue al dedo
   document.addEventListener('touchmove', e => {
     if (!inicio || e.touches.length > 1) return;
     const dx = e.touches[0].clientX - inicio.clientX, dy = e.touches[0].clientY - inicio.clientY;
-    if (!angulo && (Math.abs(dx) < 14 || Math.abs(dx) < Math.abs(dy) * 1.7)) return;
-    angulo = Math.max(-45, Math.min(45, dx * .15)) || .01;
+    // el primer tramo decide: si no es claramente de lado, es un desplazamiento y la rueda no se mueve en todo el gesto
+    if (!rumbo) {
+      if (Math.hypot(dx, dy) < 12) return;
+      rumbo = Math.abs(dx) > Math.abs(dy) * 2 ? 'lado' : 'otro';
+      if (rumbo === 'lado') ponerEje();
+    }
+    if (rumbo !== 'lado') return;
+    angulo = Math.max(-45, Math.min(45, dx * .11)) || .01;
     girar(angulo);
     // muescas cada 10 grados, cada una un poco más fuerte (solo Android: el iPhone no deja a una web)
     const n = Math.floor(Math.abs(angulo) / 10);
@@ -50,9 +56,9 @@
   }, { passive: true });
   const fin = e => {
     if (!inicio) return;
-    const dx = e.changedTouches[0].clientX - inicio.clientX, dy = e.changedTouches[0].clientY - inicio.clientY;
+    const dx = e.changedTouches[0].clientX - inicio.clientX;
     inicio = null;
-    if (e.type === 'touchend' && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.7) cambiarMes(dx < 0 ? 1 : -1, angulo);
+    if (e.type === 'touchend' && rumbo === 'lado' && Math.abs(dx) > 60) cambiarMes(dx < 0 ? 1 : -1, angulo);
     else if (angulo) girar(0, true);
   };
   document.addEventListener('touchend', fin, { passive: true });
