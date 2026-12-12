@@ -98,13 +98,14 @@ function porPagar(m) {
 
 function vistaInicio(m) {
   const t = totales(m);
-  const parte = m.budget ? Math.max(0, Math.min(1, t.queda / m.budget)) * 100 : 0;
-  const [e, d] = fmt(Math.abs(t.queda)).split(',');
-  return `<button class="deposito" data-tab="gastos" aria-label="${t.queda < 0 ? 'Salieron de tu hucha' : 'Te quedan'} ${eur(Math.abs(t.queda))}. Ver en qué se ha ido">
-      <span class="voz">${t.queda < 0 ? 'Salieron de tu hucha' : 'Te quedan'}</span>
+  const parte = m.budget ? Math.max(0, Math.min(1, t.queda / (m.budget + t.aporte))) * 100 : 0;
+  // si te pasas, la cifra queda a cero y debajo se dice cuánto
+  const [e, d] = fmt(Math.max(0, t.queda)).split(',');
+  return `<button class="deposito" data-tab="gastos" aria-label="Te quedan ${eur(Math.max(0, t.queda))}${t.queda < 0 ? `, te has pasado ${eur(-t.queda)}` : ''}. Ver en qué se ha ido">
+      <span class="voz">Te quedan</span>
       <strong class="cifra num">${e}<small>,${d} €</small></strong>
       <span class="barra"><i style="--w:${parte}%"></i></span>
-      <span class="pie">${t.queda < 0 ? 'además de los' : 'de'} ${eur(m.budget)}</span>
+      <span class="pie">${t.queda < 0 ? `Te has pasado ${eur(-t.queda)} del dinero del mes` : `de ${eur(m.budget + t.aporte)}${t.aporte ? ` (tope ${eur(m.budget)} + ${eur(t.aporte)} de tu madre)` : ''}`}</span>
     </button>
     ${porPagar(m)}
     ${frenos(m)}
@@ -118,6 +119,21 @@ function vistaInicio(m) {
 
 const filaBarra = (attr, ico, nombre, cantidad, mayor, color) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra" style="--c:${color}"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
 
+// gráfico circular: trozos = [[nombre, céntimos, color]]
+let circulo = localStorage.getItem('cuentas-grafica') === 'circulo';
+function donut(trozos, nota) {
+  const lista = trozos.filter(t => t[1] > 0), total = sumaDe(lista.map(t => t[1]));
+  if (!total) return '';
+  let antes = 0;
+  const arcos = lista.map(([n, v, c]) => {
+    const p = v / total * 100, largo = Math.max(.4, p - (lista.length > 1 ? 1.200 : 0));
+    const arco = `<circle cx="21" cy="21" r="15.915" style="stroke:${c}" stroke-dasharray="${largo.toFixed(2)} ${(100 - largo).toFixed(2)}" stroke-dashoffset="${(-antes).toFixed(2)}"><title>${esc(n)}: ${eur(v)}</title></circle>`;
+    antes += p; return arco;
+  }).join('');
+  return `<figure class="donut"><svg viewBox="0 0 42 42" role="img" aria-label="Gráfico circular de ${esc(nota)}"><circle class="aro" cx="21" cy="21" r="15.915"/>${arcos}</svg><figcaption><b class="num">${eur(total)}</b><small>${esc(nota)}</small></figcaption></figure>`;
+}
+const interruptorGrafica = () => `<div class="segmentos mini" role="group" aria-label="Cómo dibujarlo">${[['barras', 'Barras'], ['circulo', 'Círculo']].map(([k, n]) => `<button data-grafica="${k}" aria-pressed="${(k === 'circulo') === circulo}">${n}</button>`).join('')}</div>`;
+
 function vistaGastos(m) {
   const t = totales(m);
   const cats = Object.keys(CATS).filter(k => k !== 'bizum' && t.por[k]).sort((a, b) => t.por[b] - t.por[a]);
@@ -129,6 +145,8 @@ function vistaGastos(m) {
   if (ver === 'sitio') return `${cabeza}<ul class="lista">${sitios(m).map(([n, x]) => filaBarra(`data-sitio="${esc(n)}"`, icono(x.cat), `${esc(n)}${x.lista.length > 1 ? ` <em>×${x.lista.length}</em>` : ''}`, x.total, sitios(m)[0][1].total, CATS[x.cat][1])).join('') || '<li class="hueco">Todavía no has gastado nada.</li>'}</ul>`;
   if (ver === 'dia') return `${cabeza}<input class="buscar" type="search" placeholder="Buscar un gasto" aria-label="Buscar un gasto" value="${esc(busca)}"><div id="dias">${diaADia(m)}</div>`;
   return `${cabeza}
+    ${interruptorGrafica()}
+    ${circulo ? donut(cats.map(k => [CATS[k][0], t.por[k], CATS[k][1]]), 'gastado') : ''}
     <div class="versus vidrio"><span><small>Compra de comida</small><b class="num">${eur(comida)}</b></span><span><small>Antojos</small><b class="num rosa">${eur(t.por.caprichos)}</b></span></div>
     <ul class="lista">${cats.map(k => filaBarra(`data-cat="${k}"`, icono(k), CATS[k][0], t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
     ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor, CATS.bizum[1]) : ''}</ul>
@@ -168,7 +186,7 @@ function diaADia(m) {
   const dias = [...new Set(lista.map(i => i.date))];
   return dias.map(d => {
     const suyos = lista.filter(i => i.date === d), n = sumar(suyos.filter(i => !i.fuera));
-    return `<h3 class="dia"><span>${fechaCorta(d) || 'Sin día'}</span><span class="num">${n < 0 ? '+' : ''}${eur(Math.abs(n))}</span></h3><ul class="lista">${suyos.map(fila).join('')}</ul>`;
+    return `<h3 class="dia"><span>${fechaCorta(d) || 'Falta por pagar'}</span><span class="num">${n < 0 ? '+' : ''}${eur(Math.abs(n))}</span></h3><ul class="lista">${suyos.map(fila).join('')}</ul>`;
   }).join('');
 }
 
@@ -239,8 +257,7 @@ function vistaMas() {
     ${fila('subir', 'sol', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 15V4M7.500 8L12 3.500 16.500 8"/>', 'Subir Excel')}
     ${fila('excel', 'menta', '<rect class="f" x="4" y="14" width="16" height="6.500" rx="3"/><path d="M12 3.500v11M7.500 10.500L12 15l4.500-4.500"/>', 'Descargar Excel')}
     ${fila('copias', 'sol', '<path class="f" d="M12 3.500l7.500 3v5c0 4.500-3 7.700-7.500 9-4.500-1.300-7.500-4.500-7.500-9v-5z"/><path d="M8.8 12l2.300 2.300 4.200-4.300"/>', 'Copia de seguridad')}
-  </ul>
-  <label class="probar">Probar vibración <input type="checkbox" switch></label>`;
+  </ul>`;
 }
 
 function vistaVacia() {
@@ -262,7 +279,7 @@ function pintar() {
   $('#vista').innerHTML = tab === 'archivo' ? vistaArchivo() : tab === 'mas' ? vistaMas() : !m ? vistaVacia() : tab === 'inicio' ? vistaInicio(m) : vistaGastos(m);
   $('nav').dataset.en = tab;
   if (tab === 'archivo') cargarMiniaturas();
-  if (tab === 'inicio' && m) contar(totales(m).queda);
+  if (tab === 'inicio' && m) contar(Math.max(0, totales(m).queda));
   document.querySelectorAll('nav [data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 }
 
@@ -350,6 +367,7 @@ const fila = i => {
   return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${esBizum(i) ? `<span class="ico" style="--c:var(--t3)">${dibujoMedio(i)}</span>` : icono(i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
+const TONOS = [1, 2, 3, 4, 5, 6, 7].map(n => `var(--t${n})`);
 // solo: un grupo («carne»; '-' es lo sin detallar) y la lista enseña solo esa parte de cada compra
 function hojaCategoria(k, solo) {
   const lista = datos.months[mes].items.filter(i => !i.comp && !i.fuera && (k === 'bizum' ? i.cat === 'bizum' : i.cat === k));
@@ -362,7 +380,9 @@ function hojaCategoria(k, solo) {
   const parteDe = i => sumaDe(reparto(i).filter(p => (SUBS[k]?.[p[0]] ? p[0] : '-') === solo).map(p => p[1]));
   const visibles = solo ? lista.filter(parteDe).map(i => ({ ...i, cents: Math.abs(parteDe(i)) })) : lista;
   abrir(`${cabecera(CATS[k][0])}
-    ${hay ? `<ul class="reparto">${grupos.map(([g, v]) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
+    ${hay ? interruptorGrafica() : ''}
+    ${hay && circulo ? donut(grupos.map(([g, v], n) => [SUBS[k][g] ?? 'Sin detallar', v, TONOS[n % TONOS.length]]), CATS[k][0].toLowerCase()) : ''}
+    ${hay ? `<ul class="reparto">${grupos.map(([g, v], n) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${circulo ? `<i class="punto" style="--c:${TONOS[n % TONOS.length]}"></i>` : ''}${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
     <ul class="lista">${recientes(visibles).map(fila).join('')}</ul>`);
 }
 
@@ -385,6 +405,7 @@ function hojaApunte(item, cat) {
     campo: '', // dónde escribe el teclado: '' es el total, o un grupo de la compra
     directo: bizum, // abierto como Bizum: no hace falta elegir tipo
     fuera: item?.fuera === true,
+    aporte: item?.aporte === true, // dinero que tu madre añade al mes (lo demás que entra son compensaciones)
   };
   const fecha = item ? item.date : (mes === esteMes() ? hoy() : '');
   abrir(`${cabecera('Cambiar')}
@@ -395,12 +416,13 @@ function hojaApunte(item, cat) {
     <div class="sentido" role="group" aria-label="Qué ha pasado"><button data-sentido="enviado">Enviado</button><button data-sentido="recibido">Recibido</button><button data-sentido="devuelto">Devolución</button></div>
     <div class="subs"></div>
     <p class="renuncia" hidden></p>
-    <div class="teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'].map(n => `<button data-tecla="${n}">${n}</button>`).join('')}<button data-tecla="borrar" aria-label="Borrar cifra">${svg('<path d="M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5"/>')}</button><button data-tecla="+" aria-label="Sumar">+</button></div>
+    <div class="teclado">${['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0'].map(n => `<button data-tecla="${n}">${n}</button>`).join('')}<button data-tecla="borrar" aria-label="Borrar cifra">${svg('<path d="M9 6h11v12H9l-6-6zM12 9.500l5 5M17 9.500l-5 5"/>')}</button>${[['+', 'Sumar'], ['−', 'Restar'], ['×', 'Multiplicar'], ['=', 'Dejar el total']].map(([o, n]) => `<button class="op" data-tecla="${o}" aria-label="${n}">${o}</button>`).join('')}</div>
     <details class="extra"><summary>añadir nota o cambiar día</summary>
       <label class="campo">Nota <input id="nota" maxlength="60" autocomplete="off" value="${esc(item?.name ?? '')}"></label>
       <label class="campo">Día <input id="dia" type="date" value="${fecha}"></label>
       <label class="campo">Grupo <input id="comp" maxlength="40" autocomplete="off" placeholder="si te lo compensan" value="${esc(item?.comp ?? '')}"></label>
       <button class="chip" data-fuera aria-pressed="${apunte.fuera}">Fuera del presupuesto</button>
+      <button class="chip" data-aporte aria-pressed="${apunte.aporte}" hidden>Aporte de mi madre al mes</button>
     </details>
     <button class="principal" data-accion="guardar"></button>
     ${item?.foto ? '<button class="enlace centro" data-accion="verfoto">ver la foto del ticket</button>' : ''}
@@ -423,22 +445,25 @@ function refrescarApunte() {
   o.innerHTML = `${texto || '0'}<small>€</small>`;
   o.classList.toggle('cero', !texto);
   o.classList.toggle('largo', texto.length > 7);
+  o.classList.toggle('muylargo', texto.length > 13);
   if (o.dataset.antes !== undefined && o.dataset.antes !== texto) { o.classList.remove('pulso'); void o.offsetWidth; o.classList.add('pulso'); }
   o.dataset.antes = texto;
   const total = sumaTexto(apunte.texto);
   const parte = n => `${eur(n)}${total ? ` · ${Math.round(n / total * 100)} % de ${eur(total)}` : ''}`;
-  $('.cuenta').textContent = apunte.campo ? `${SUBS.compras[apunte.campo]}: ${parte(sumaTexto(texto))}`
-    : texto.includes('+') ? `En total ${eur(total)}` : '';
+  $('.cuenta').textContent = apunte.campo === 'antojo' ? `Antojos: ${parte(sumaTexto(texto))}. Salen de la compra y se apuntan aparte`
+    : apunte.campo ? `${SUBS.compras[apunte.campo]}: ${parte(sumaTexto(texto))}`
+    : conCuenta(texto) ? `En total ${eur(sumaTexto(texto))}` : '';
   document.querySelectorAll('[data-tipo]').forEach(b => b.setAttribute('aria-pressed', b.dataset.tipo === apunte.cat));
   const bizum = apunte.cat === 'bizum';
   $('#hoja-titulo').textContent = apunte.item ? 'Cambiar' : !bizum ? 'Has gastado' : { enviado: 'Has enviado', recibido: 'Te han enviado', devuelto: 'Te han devuelto' }[apunte.sentido] ?? 'Bizum';
   $('.sentido').hidden = !bizum;
+  $('[data-aporte]').hidden = !(bizum && apunte.sentido !== 'enviado' && apunte.sentido !== 'devuelto');
   $('.tipos').hidden = apunte.directo;
   document.querySelectorAll('[data-sentido]').forEach(b => b.setAttribute('aria-pressed', b.dataset.sentido === apunte.sentido));
   const opciones = bizum ? Object.entries(CATS).filter(([k]) => k !== 'bizum').map(([k, v]) => [k, v[0]]) : Object.entries(SUBS[apunte.cat] ?? {});
   const elegida = bizum ? apunte.de : apunte.sub;
   $('.subs').innerHTML = compra
-    ? `<span class="voz">De los cuales</span>${opciones.map(([k, n]) => `<button class="chip${apunte.partes[k] ? ' con' : ''}" data-sub="${k}" aria-pressed="${k === apunte.campo}">${n}${sumaTexto(apunte.partes[k]) ? ` ${eur(sumaTexto(apunte.partes[k]))}` : ''}</button>`).join('')}`
+    ? `<span class="voz">De los cuales</span>${[...opciones, ['antojo', 'Antojos']].map(([k, n]) => `<button class="chip${apunte.partes[k] ? ' con' : ''}" data-sub="${k}" aria-pressed="${k === apunte.campo}">${n}${sumaTexto(apunte.partes[k]) ? ` ${eur(sumaTexto(apunte.partes[k]))}` : ''}</button>`).join('')}`
     : opciones.length ? `${bizum ? '<span class="voz">¿De qué era?</span>' : ''}${opciones.map(([k, n]) => `<button class="chip" data-sub="${k}" aria-pressed="${k === elegida}">${n}</button>`).join('')}` : '';
   const cents = total;
   const aviso = $('.renuncia');
@@ -448,26 +473,40 @@ function refrescarApunte() {
 }
 
 // «6,75+3,93» → 1068 céntimos
-const sumaTexto = t => sumaDe(String(t ?? '').split('+').map(x => centimos(x) ?? 0));
+// «3×1,25+2−0,5» → céntimos (la × va antes que + y −; un signo suelto al final no cuenta)
+const calcula = t => String(t ?? '').replace(/[+−×]+$/, '').split(/(?=[+−])/).reduce((s, term) => {
+  if (!term) return s;
+  const [a, ...resto] = term.replace(/^[+−]/, '').split('×').map(x => Number(x.replace(',', '.')) || 0);
+  const v = Math.round(a * 100 * resto.reduce((p, x) => p * x, 1));
+  return s + (term[0] === '−' ? -v : v);
+}, 0);
+const sumaTexto = t => Math.max(0, calcula(t));
+const conCuenta = t => /[+−×]/.test(t);
+// lo escrito en un grupo, como lista de importes (si hay − o ×, un solo importe ya calculado)
+const trozos = t => /[−×]/.test(t) ? [sumaTexto(t)].filter(Boolean) : t.split('+').map(x => centimos(x) ?? 0).filter(Boolean);
 
 function teclear(k) {
   let t = apunte.campo ? apunte.partes[apunte.campo] ?? '' : apunte.texto;
-  const ultimo = t.split('+').pop();
+  const ultimo = t.split(/[+−×]/).pop();
   if (k === 'borrar') t = t.slice(0, -1);
-  else if (k === '+') t = /\d$/.test(t) ? `${t}+` : t;
+  else if ('+−×'.includes(k)) t = /\d$/.test(t) ? t + k : /[+−×]$/.test(t) ? t.slice(0, -1) + k : t;
+  else if (k === '=') t = conCuenta(t) ? (sumaTexto(t) ? enCampo(sumaTexto(t)) : '') : t;
   else if (k === ',') t = ultimo.includes(',') ? t : t + (ultimo ? ',' : '0,');
-  else if (/^\d{0,6}(,\d{0,1})?$/.test(ultimo)) t = ultimo === '0' ? t.slice(0, -1) + k : t + k;
+  else if (/^\d{0,6}(,\d{0,2})?$/.test(ultimo)) t = ultimo === '0' ? t.slice(0, -1) + k : t + k;
   if (apunte.campo) apunte.partes[apunte.campo] = t; else apunte.texto = t;
   refrescarApunte();
 }
 
 function guardarApunte() {
   const bizum = apunte.cat === 'bizum';
-  const partes = apunte.cat !== 'compras' ? [] : Object.entries(apunte.partes).map(([s, t]) => [s, t.split('+').map(x => centimos(x) ?? 0).filter(Boolean)]).filter(p => p[1].length);
+  const partes = apunte.cat !== 'compras' ? [] : Object.entries(apunte.partes).filter(([s]) => s !== 'antojo').map(([s, t]) => [s, trozos(t)]).filter(p => p[1].length);
+  const antojo = apunte.cat === 'compras' ? sumaTexto(apunte.partes.antojo) : 0; // sale de la compra y se apunta aparte
   const repartido = sumaDe(partes.flatMap(p => p[1]));
-  const cents = sumaTexto(apunte.texto) || repartido;
-  if (!cents) return avisar('Escribe cuánto');
-  if (repartido > cents) return avisar('Las partes suman más que el total');
+  const total = sumaTexto(apunte.texto) || repartido + antojo;
+  if (!total) return avisar('Escribe cuánto');
+  if (repartido + antojo > total) return avisar('Las partes suman más que el total');
+  if (antojo === total) return avisar('Todo sería antojo: apúntalo como Antojos');
+  const cents = total - antojo;
   const { item } = apunte;
   const enviado = bizum && apunte.sentido === 'enviado';
   if (bizum && !apunte.sentido) return avisar('Elige enviado, recibido o devolución');
@@ -484,9 +523,11 @@ function guardarApunte() {
   if (item?.detalle) nuevo.detalle = item.detalle;
   if ($('#comp').value.trim()) nuevo.comp = $('#comp').value.trim();
   if (apunte.fuera) nuevo.fuera = true;
+  if (apunte.aporte && bizum && !enviado) nuevo.aporte = true;
   const destino = nuevo.date ? nuevo.date.slice(0, 7) : mes; // si el día es de otro mes, va a ese mes
   if (!datos.months[destino]) datos.months[destino] = { budget: presupuestoDe(datos, destino) ?? datos.months[mes].budget, items: [] };
   const lista = datos.months[destino].items;
+  if (antojo) lista.push({ id: crypto.randomUUID(), cat: 'caprichos', sub: 'super', cents: antojo, name: nuevo.name ? `Antojo (${nuevo.name})` : 'Antojo', date: nuevo.date });
   if (item && destino === mes) lista[lista.indexOf(item)] = nuevo;
   else { if (item) datos.months[mes].items = datos.months[mes].items.filter(i => i !== item); lista.push(nuevo); }
   guardar();
@@ -671,7 +712,7 @@ function hojaAspecto() {
   const a = leerAspecto();
   abrir(`${cabecera('Aspecto')}
     <div class="segmentos" role="group" aria-label="Claro u oscuro">${[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([k, n]) => `<button data-tema="${k}" aria-pressed="${a.tema === k}">${n}</button>`).join('')}</div>
-    <div class="colores" role="group" aria-label="Color">${Object.entries(COLORES).map(([k, v]) => `<button class="color" data-color="${k}" style="--m:${v}" aria-label="${k}" aria-pressed="${a.color === k}"></button>`).join('')}</div>`);
+    <div class="colores" role="group" aria-label="Color">${Object.entries(TONOS).map(([k, v]) => `<button class="color" data-color="${k}" style="--m:${v}" aria-label="${k}" aria-pressed="${a.color === k}"></button>`).join('')}</div>`);
 }
 
 /* ---------- eventos ---------- */
@@ -724,6 +765,7 @@ document.addEventListener('click', e => {
   if (b.id === 'mas') hojaApunte(null);
   else if (d.tab) { if (d.tab !== tab) ir(d.tab); }
   else if (d.ver) { ver = d.ver; busca = ''; pintar(); animar(); }
+  else if (b.hasAttribute('data-aporte')) { apunte.aporte = !apunte.aporte; b.setAttribute('aria-pressed', apunte.aporte); }
   else if (b.hasAttribute('data-fuera')) { apunte.fuera = !apunte.fuera; b.setAttribute('aria-pressed', apunte.fuera); }
   else if (d.sitio) hojaGrupo(d.sitio, sitios(datos.months[mes]).find(x => x[0] === d.sitio)[1].lista);
   else if (d.comp) hojaGrupo(d.comp, datos.months[mes].items.filter(i => i.comp === d.comp));
@@ -743,6 +785,11 @@ document.addEventListener('click', e => {
     if (i.date && i.cuenta) return avisar('Ese ya lo cobró el banco');
     i.date = i.date ? '' : mes === esteMes() ? hoy() : `${mes}-01`;
     guardar(); pintar(); avisar(i.date ? `${i.name}: pagado` : `${i.name}: pendiente`);
+  }
+  else if (d.grafica) {
+    circulo = d.grafica === 'circulo'; localStorage.setItem('cuentas-grafica', d.grafica);
+    const abierta = $('#hoja').open && $('#hoja .reparto');
+    if (abierta) { const y = $('#hoja').scrollTop; hojaCategoria(document.querySelector('.reparto button').dataset.de, document.querySelector('.reparto [aria-pressed=true]')?.dataset.parte); $('#hoja').scrollTop = y; } else { pintar(); animar(); }
   }
   else if (d.parte) hojaCategoria(d.de, b.getAttribute('aria-pressed') === 'true' ? undefined : d.parte);
   else if (d.sub && apunte.cat === 'compras') { apunte.campo = apunte.campo === d.sub ? '' : d.sub; refrescarApunte(); }
@@ -766,7 +813,8 @@ document.addEventListener('keydown', e => {
   if (!$('#hoja').open || !$('.importe') || e.target.matches('input')) return;
   if (/^\d$/.test(e.key)) teclear(e.key);
   else if (e.key === ',' || e.key === '.') teclear(',');
-  else if (e.key === '+') teclear('+');
+  else if ('+×=*x'.includes(e.key) && e.key.length === 1) teclear(e.key === '*' || e.key === 'x' ? '×' : e.key);
+  else if (e.key === '-') teclear('−');
   else if (e.key === 'Backspace') teclear('borrar');
   else if (e.key === 'Enter' && !e.target.matches('button, summary')) guardarApunte();
 });

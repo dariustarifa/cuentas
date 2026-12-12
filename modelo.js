@@ -91,10 +91,10 @@ function crearMes(d, mes) {
 function totales(m) {
   const por = Object.fromEntries(Object.keys(CATS).map(k => [k, 0]));
   const grupos = new Map();
-  let guardado = 0, bizums = 0, gastado = 0, fuera = 0;
+  let guardado = 0, bizums = 0, gastado = 0, fuera = 0, aporte = 0, porPagar = 0;
   for (const i of m.items) {
     if (i.fuera) { if (!esBizum(i)) fuera += i.cents; continue; }
-    if (esBizum(i)) bizums += i.cents; else gastado += i.cents;
+    if (esBizum(i)) { bizums += i.cents; if (i.aporte) aporte += i.cents; } else { gastado += i.cents; if (i.cat === 'fijos' && !i.date) porPagar += i.cents; }
     if (i.comp) {
       const g = grupos.get(i.comp) ?? grupos.set(i.comp, { nombre: i.comp, pagado: 0, devuelto: 0, cuesta: 0, items: [] }).get(i.comp);
       if (esBizum(i)) g.devuelto += i.cents; else g.pagado += i.cents;
@@ -103,7 +103,7 @@ function totales(m) {
     else if (i.sub === 'inversion') guardado += valor(i);
     else por[i.cat] += i.cat === 'bizum' ? i.cents : valor(i);
   }
-  return { por, guardado, bizums, gastado, fuera, comp: [...grupos.values()], queda: m.budget - gastado + bizums };
+  return { por, guardado, bizums, gastado, fuera, aporte, porPagar, comp: [...grupos.values()], queda: m.budget - gastado + bizums };
 }
 
 // Tope de hoy: lo que queda (menos el colchón) entre los días que faltan de mes. Lo que no gastas se reparte solo.

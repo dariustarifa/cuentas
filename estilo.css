@@ -19,7 +19,6 @@ button{position:relative;background:none;border:0;cursor:pointer;touch-action:ma
 button:active{transform:scale(.96)}
 .toque{position:absolute;inset:0;margin:0;z-index:2;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
 .toque input{position:absolute;width:1px;height:1px;margin:-1px;opacity:0;clip-path:inset(50%)}
-.probar{display:flex;justify-content:space-between;align-items:center;min-height:56px;margin-top:14px;padding:0 20px;font-weight:600}
 :focus-visible{outline:3px solid var(--tinta);outline-offset:2px}
 svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 .num{font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -298,8 +297,6 @@ dialog.vuelve{transition:translate .25s cubic-bezier(.2,.8,.2,1)}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 /* calculadora y «de los cuales» */
-.teclado{grid-template-columns:repeat(3,1fr) .8fr}
-.teclado [data-tecla="+"]{grid-column:4;grid-row:1/5;height:auto}
 .importe.largo{font-size:46px}
 .cuenta{text-align:center;font-size:15px;color:var(--suave);margin-bottom:8px}
 .cuenta:empty{display:none}
@@ -329,3 +326,26 @@ html,body{overflow-x:clip}
 .pago b{font:400 19px Tanker}
 .pagos .enlace{min-height:38px;font-size:13px}
 .tic{position:absolute;left:0;top:0;width:51px;height:31px;margin:0;opacity:.001;transform-origin:0 0;transform:scale(3.4,1.5);touch-action:none}
+
+/* teclado grande, con cuentas */
+dialog:has(.teclado){min-height:min(92dvh,760px)}
+.teclado{grid-template-columns:repeat(4,1fr);gap:9px;margin-top:10px}
+.teclado button{height:clamp(44px,6.3dvh,60px);border-radius:20px;font-size:30px}
+.teclado .op{grid-column:4}
+.teclado [data-tecla="+"]{grid-row:1}.teclado [data-tecla="−"]{grid-row:2}.teclado [data-tecla="×"]{grid-row:3}.teclado [data-tecla="="]{grid-row:4}
+.teclado .op{background:var(--coral-3);font-family:Chillax,sans-serif;font-weight:600;font-size:30px}
+dialog:has(.origen) .teclado button{height:44px;min-height:44px}
+.importe.muylargo{font-size:32px}
+.segmentos.mini{margin:0 0 10px;width:max-content}
+.segmentos.mini button{padding:0 16px}
+/* gráfico circular */
+.donut{position:relative;margin:4px auto 14px;width:min(250px,70%);aspect-ratio:1}
+.donut svg{display:block;width:100%;height:100%;transform:rotate(-90deg);animation:rueda .9s cubic-bezier(.2,.8,.2,1) backwards}
+.donut circle{fill:none;stroke-width:5.200;stroke-linecap:butt}
+.donut .aro{stroke:var(--linea)}
+.donut figcaption{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.donut figcaption b{font:400 34px Tanker}
+.donut figcaption small{font-size:13px;color:var(--suave)}
+.punto{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:var(--c)}
+@keyframes rueda{from{transform:rotate(-200deg);opacity:0}to{transform:rotate(-90deg);opacity:1}}
+@media(prefers-reduced-motion:reduce){.donut svg{animation:none}}
