@@ -48,7 +48,7 @@
       if (rumbo === 'lado') ponerEje();
     }
     if (rumbo !== 'lado') return;
-    angulo = Math.max(-45, Math.min(45, dx * .11)) || .01;
+    angulo = Math.max(-PASO, Math.min(PASO, dx * .07)) || .01;
     girar(angulo);
     // muescas cada 10 grados, cada una un poco más fuerte (solo Android: el iPhone no deja a una web)
     const n = Math.floor(Math.abs(angulo) / 10);

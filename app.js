@@ -340,6 +340,8 @@ function animar() {
 }
 function ir(donde) { tab = donde; if (tab === 'inicio') antesQueda = null; scrollTo(0, 0); pintar(); animar(); }
 
+// separación entre un mes y el siguiente en la rueda: un ancho de pantalla, para que el nuevo entre justo cuando el otro sale
+const PASO = 26;
 const RUEDA = () => [$('header h1'), $('#vista')];
 // el eje de la rueda: centrado y por debajo de la pantalla, el mismo para el título y el contenido
 function ponerEje() {
@@ -353,7 +355,7 @@ function girar(grados, vuelve) {
   for (const el of RUEDA()) {
     el.style.transition = vuelve ? 'rotate .5s cubic-bezier(.22,1,.36,1), opacity .5s' : 'none';
     el.style.rotate = grados ? `${grados}deg` : '';
-    el.style.opacity = grados ? 1 - Math.abs(grados) / 90 : '';
+    el.style.opacity = grados ? 1 - Math.abs(grados) / (PASO * 2) : '';
   }
 }
 let girando = false;
@@ -364,12 +366,12 @@ function cambiarMes(n, desde = 0) {
   girando = true;
   if (!desde) ponerEje();
   // el mes que se va sigue girando hasta salir; el nuevo llega tumbado y se pone vertical
-  const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / 90 }, { rotate: `${-n * 50}deg`, opacity: 0 }], { duration: 230, easing: 'cubic-bezier(.5,0,.9,.55)', fill: 'forwards' }));
+  const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / (PASO * 2) }, { rotate: `${-n * PASO}deg`, opacity: .5 }], { duration: 230, easing: 'cubic-bezier(.5,0,.9,.55)', fill: 'forwards' }));
   setTimeout(() => {
     pasar();
     salen.forEach(a => a.cancel());
     ponerEje();
-    RUEDA().forEach(el => el.animate([{ rotate: `${n * 50}deg`, opacity: 0 }, { opacity: 1, offset: .5 }, { rotate: '0deg', opacity: 1 }], { duration: 680, easing: 'cubic-bezier(.1,.75,.2,1)' }));
+    RUEDA().forEach(el => el.animate([{ rotate: `${n * PASO}deg`, opacity: .5 }, { opacity: 1, offset: .4 }, { rotate: '0deg', opacity: 1 }], { duration: 680, easing: 'cubic-bezier(.1,.75,.2,1)' }));
     setTimeout(() => { girando = false; navigator.vibrate?.(18); }, 380);
   }, 230);
 }
