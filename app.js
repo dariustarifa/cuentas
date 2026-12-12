@@ -89,23 +89,24 @@ function porPagar(m) {
   if (!fijos.length) return '';
   const faltan = fijos.filter(i => !i.date), hechos = fijos.filter(i => i.date);
   const linea = i => `<li><button class="pago" data-pago="${esc(i.id)}" aria-pressed="${!!i.date}"><i>${svg('<path d="M6 12.500l4 4 8-9"/>')}</i><span>${esc(i.name || 'Fijo')}</span><b class="num">${eur(i.cents)}</b></button></li>`;
+  const q = totales(m).queda;
   return `<section class="pagos vidrio">
     <h2><span>${faltan.length ? 'Te falta pagar' : 'Fijos pagados'}</span>${faltan.length ? `<b class="num">${eur(sumar(faltan))}</b>` : ''}</h2>
-    ${faltan.length ? `<ul>${faltan.map(linea).join('')}</ul>` : ''}
+    ${faltan.length ? `<ul>${faltan.map(linea).join('')}</ul><p class="tras">Al pagarlo te ${q >= 0 ? `quedan ${eur(q)}` : `pasas ${eur(-q)}`}</p>` : ''}
     ${hechos.length ? `<button class="enlace" data-accion="pagados" aria-expanded="${verPagados}">${verPagados ? 'ocultar pagados' : `${hechos.length} ya ${hechos.length === 1 ? 'pagado' : 'pagados'}`}</button>${verPagados ? `<ul>${hechos.map(linea).join('')}</ul>` : ''}` : ''}
   </section>`;
 }
 
 function vistaInicio(m) {
   const t = totales(m);
-  const parte = m.budget ? Math.max(0, Math.min(1, t.queda / (m.budget + t.aporte))) * 100 : 0;
-  // si te pasas, la cifra queda a cero y debajo se dice cuánto
-  const [e, d] = fmt(Math.max(0, t.queda)).split(',');
-  return `<button class="deposito" data-tab="gastos" aria-label="Te quedan ${eur(Math.max(0, t.queda))}${t.queda < 0 ? `, te has pasado ${eur(-t.queda)}` : ''}. Ver en qué se ha ido">
+  const ahora = t.queda + t.porPagar; // lo que tienes de verdad hoy: lo que falta por pagar sigue en tu cuenta
+  const parte = m.budget ? Math.max(0, Math.min(1, ahora / (m.budget + t.aporte))) * 100 : 0;
+  const [e, d] = fmt(Math.max(0, ahora)).split(',');
+  return `<button class="deposito" data-tab="gastos" aria-label="Te quedan ${eur(Math.max(0, ahora))}${ahora < 0 ? `, te has pasado ${eur(-ahora)}` : ''}. Ver en qué se ha ido">
       <span class="voz">Te quedan</span>
       <strong class="cifra num">${e}<small>,${d} €</small></strong>
       <span class="barra"><i style="--w:${parte}%"></i></span>
-      <span class="pie">${t.queda < 0 ? `Te has pasado ${eur(-t.queda)} del dinero del mes` : `de ${eur(m.budget + t.aporte)}${t.aporte ? ` (tope ${eur(m.budget)} + ${eur(t.aporte)} de tu madre)` : ''}`}</span>
+      <span class="pie">${ahora < 0 ? `Te has pasado ${eur(-ahora)} del dinero del mes` : `de ${eur(m.budget + t.aporte)}${t.aporte ? ` (tope ${eur(m.budget)} + ${eur(t.aporte)} de tu madre)` : ''}`}</span>
     </button>
     ${porPagar(m)}
     ${frenos(m)}
@@ -119,18 +120,25 @@ function vistaInicio(m) {
 
 const filaBarra = (attr, ico, nombre, cantidad, mayor, color) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra" style="--c:${color}"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
 
-// gráfico circular: trozos = [[nombre, céntimos, color]]
+// morados, de azulado a rosado, para que cada trozo se distinga
+const PALETA = ['#5b4bd6', '#6f9bff', '#f77fc3', '#b57bff', '#7fd0ff', '#d9a5ff', '#ff9ec9', '#9aa0ff']; // para trozos sin tipo (nombres, grupos de comida)
+// un color por tipo, siempre el mismo (morados, azules y rosas para que se distingan)
+const COLOR_TIPO = { fijos: '#5b4bd6', compras: '#6f9bff', caprichos: '#f77fc3', otros: '#b57bff', restaurante: '#d9a5ff', transporte: '#7fd0ff', imprevistos: '#ff9ec9', bizum: '#9aa0ff' };
+// gráfico circular (un quesito): trozos = [[nombre, céntimos, color]]
 let circulo = localStorage.getItem('cuentas-grafica') === 'circulo';
-function donut(trozos, nota) {
+function quesito(trozos, nota) {
   const lista = trozos.filter(t => t[1] > 0), total = sumaDe(lista.map(t => t[1]));
   if (!total) return '';
+  const punto = f => [50 + 47 * Math.cos(f * 2 * Math.PI - Math.PI / 2), 50 + 47 * Math.sin(f * 2 * Math.PI - Math.PI / 2)].map(n => n.toFixed(2));
   let antes = 0;
-  const arcos = lista.map(([n, v, c]) => {
-    const p = v / total * 100, largo = Math.max(.4, p - (lista.length > 1 ? 1.200 : 0));
-    const arco = `<circle cx="21" cy="21" r="15.915" style="stroke:${c}" stroke-dasharray="${largo.toFixed(2)} ${(100 - largo).toFixed(2)}" stroke-dashoffset="${(-antes).toFixed(2)}"><title>${esc(n)}: ${eur(v)}</title></circle>`;
-    antes += p; return arco;
+  const cuñas = lista.map(([n, v, c]) => {
+    const f = v / total, titulo = `<title>${esc(n)}: ${eur(v)} (${Math.round(f * 100)} %)</title>`;
+    let cuña;
+    if (f > .9999) cuña = `<circle cx="50" cy="50" r="47" style="fill:${c}">${titulo}</circle>`;
+    else { const [x0, y0] = punto(antes), [x1, y1] = punto(antes + f); cuña = `<path d="M50 50L${x0} ${y0}A47 47 0 ${f > .5 ? 1 : 0} 1 ${x1} ${y1}Z" style="fill:${c}">${titulo}</path>`; }
+    antes += f; return cuña;
   }).join('');
-  return `<figure class="donut"><svg viewBox="0 0 42 42" role="img" aria-label="Gráfico circular de ${esc(nota)}"><circle class="aro" cx="21" cy="21" r="15.915"/>${arcos}</svg><figcaption><b class="num">${eur(total)}</b><small>${esc(nota)}</small></figcaption></figure>`;
+  return `<figure class="quesito"><svg viewBox="0 0 100 100" role="img" aria-label="Gráfico circular de ${esc(nota)}">${cuñas}</svg><figcaption><b class="num">${eur(total)}</b><small>${esc(nota)}</small></figcaption></figure>`;
 }
 const interruptorGrafica = () => `<div class="segmentos mini" role="group" aria-label="Cómo dibujarlo">${[['barras', 'Barras'], ['circulo', 'Círculo']].map(([k, n]) => `<button data-grafica="${k}" aria-pressed="${(k === 'circulo') === circulo}">${n}</button>`).join('')}</div>`;
 
@@ -146,20 +154,34 @@ function vistaGastos(m) {
   if (ver === 'dia') return `${cabeza}<input class="buscar" type="search" placeholder="Buscar un gasto" aria-label="Buscar un gasto" value="${esc(busca)}"><div id="dias">${diaADia(m)}</div>`;
   return `${cabeza}
     ${interruptorGrafica()}
-    ${circulo ? donut(cats.map(k => [CATS[k][0], t.por[k], CATS[k][1]]), 'gastado') : ''}
+    ${circulo ? quesito(cats.map(k => [CATS[k][0], t.por[k], COLOR_TIPO[k]]), 'gastado') : ''}
+    <ul class="cuentas vidrio">${cuentasDelMes(m, t)}</ul>
     <div class="versus vidrio"><span><small>Compra de comida</small><b class="num">${eur(comida)}</b></span><span><small>Antojos</small><b class="num rosa">${eur(t.por.caprichos)}</b></span></div>
-    <ul class="lista">${cats.map(k => filaBarra(`data-cat="${k}"`, icono(k), CATS[k][0], t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
+    <ul class="lista">${cats.map((k, n) => filaBarra(`data-cat="${k}"`, icono(k), `${circulo ? `<i class="punto" style="--c:${COLOR_TIPO[k]}"></i>` : ''}${CATS[k][0]}`, t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
     ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor, CATS.bizum[1]) : ''}</ul>
-    ${t.guardado ? `<p class="nota voz">Además has invertido ${eur(t.guardado)}. Eso no es gasto.</p>` : ''}
     ${m.items.some(i => i.fuera) ? `<h3 class="dia"><span>Fuera del presupuesto</span><span class="num">${eur(t.fuera)}</span></h3><ul class="lista">${recientes(m.items.filter(i => i.fuera)).map(fila).join('')}</ul>` : ''}`;
+}
+
+// las cuentas del mes en cuatro líneas: lo que tenías, lo que has gastado tú, lo que te cuestan los extras y lo que falta
+function cuentasDelMes(m, t) {
+  const tuyos = sumaDe(Object.keys(CATS).filter(k => k !== 'bizum').map(k => t.por[k])) - t.por.bizum;
+  const extras = t.comp.reduce((s, g) => s + g.cuesta, 0);
+  const resta = c => `${c < 0 ? '+' : '−'}${eur(Math.abs(c))}`;
+  const linea = (n, v, cl = '') => `<li class="${cl}"><span>${n}</span><b class="num">${v}</b></li>`;
+  return linea(t.aporte ? `Tienes (tope + ${eur(t.aporte)} de tu madre)` : 'Tienes este mes', eur(m.budget + t.aporte))
+    + linea('Lo que has gastado tú', resta(tuyos))
+    + (t.comp.length ? linea('Coste real de los extras', resta(extras)) : '')
+    + (t.porPagar ? linea('Falta por pagar', resta(t.porPagar)) : '')
+    + linea(t.queda < 0 ? 'Te has pasado' : t.porPagar ? 'Al pagarlo te quedan' : 'Te quedan', eur(Math.abs(t.queda)), 'total')
+    + (m.hucha ? linea('Este mes sacaste de tu hucha de Revolut', eur(m.hucha), 'nota') : '');
 }
 
 // lo que no es gasto normal: entra dinero para algo y se ve al lado lo que pagaste por ello
 function vistaExtras(t) {
   if (!t.comp.length) return '<p class="hueco">Este mes no hay gastos que te compensen.</p>';
   const pagado = t.comp.reduce((s, g) => s + g.pagado, 0), devuelto = t.comp.reduce((s, g) => s + g.devuelto, 0);
-  const saldo = c => c === 0 ? 'En paz' : c > 0 ? `Pones ${eur(c)}` : `Sobran ${eur(-c)}`;
-  return `<div class="versus vidrio"><span><small>Te han dado</small><b class="num">${eur(devuelto)}</b></span><span><small>Has pagado</small><b class="num">${eur(pagado)}</b></span></div>
+  const saldo = c => c === 0 ? 'Coste real: nada' : c > 0 ? `Coste real: ${eur(c)}` : `Te sobran ${eur(-c)}`;
+  return `<div class="versus vidrio"><span><small>Te han dado</small><b class="num">${eur(devuelto)}</b></span><span><small>Has pagado</small><b class="num">${eur(pagado)}</b></span><p>${pagado - devuelto === 0 ? 'Los extras no te cuestan nada' : pagado > devuelto ? `Lo que de verdad te cuestan los extras: ${eur(pagado - devuelto)}` : `Te sobran ${eur(devuelto - pagado)} de los extras`}</p></div>
     <ul class="lista">${t.comp.map(g => `<li><button class="grupo" data-comp="${esc(g.nombre)}">
       <span><b>${esc(g.nombre)}</b><em>${saldo(g.cuesta)}</em></span>
       ${g.items.slice().sort((a, b) => esBizum(b) - esBizum(a)).map(i => `<span class="mov"><span>${esBizum(i) ? dibujoMedio(i) : ''}${esc(i.name || CATS[i.cat][0])}</span><span class="num">${esBizum(i) ? '+' : '−'}${eur(i.cents)}</span></span>`).join('')}
@@ -279,7 +301,7 @@ function pintar() {
   $('#vista').innerHTML = tab === 'archivo' ? vistaArchivo() : tab === 'mas' ? vistaMas() : !m ? vistaVacia() : tab === 'inicio' ? vistaInicio(m) : vistaGastos(m);
   $('nav').dataset.en = tab;
   if (tab === 'archivo') cargarMiniaturas();
-  if (tab === 'inicio' && m) contar(Math.max(0, totales(m).queda));
+  if (tab === 'inicio' && m) { const t = totales(m); contar(Math.max(0, t.queda + t.porPagar)); }
   document.querySelectorAll('nav [data-tab]').forEach(b => b.dataset.tab === tab ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
 }
 
@@ -319,7 +341,7 @@ function ponerEje() {
 }
 function girar(grados, vuelve) {
   for (const el of RUEDA()) {
-    el.style.transition = vuelve ? 'rotate .3s cubic-bezier(.2,1.3,.4,1), opacity .3s' : 'none';
+    el.style.transition = vuelve ? 'rotate .5s cubic-bezier(.22,1,.36,1), opacity .5s' : 'none';
     el.style.rotate = grados ? `${grados}deg` : '';
     el.style.opacity = grados ? 1 - Math.abs(grados) / 90 : '';
   }
@@ -332,14 +354,14 @@ function cambiarMes(n, desde = 0) {
   girando = true;
   if (!desde) ponerEje();
   // el mes que se va sigue girando hasta salir; el nuevo llega tumbado y se pone vertical
-  const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / 90 }, { rotate: `${-n * 50}deg`, opacity: 0 }], { duration: 160, easing: 'ease-in', fill: 'forwards' }));
+  const salen = RUEDA().map(el => el.animate([{ rotate: `${desde}deg`, opacity: 1 - Math.abs(desde) / 90 }, { rotate: `${-n * 50}deg`, opacity: 0 }], { duration: 230, easing: 'cubic-bezier(.5,0,.9,.55)', fill: 'forwards' }));
   setTimeout(() => {
     pasar();
     salen.forEach(a => a.cancel());
     ponerEje();
-    RUEDA().forEach(el => el.animate([{ rotate: `${n * 50}deg`, opacity: 0 }, { opacity: 1, offset: .5 }, { rotate: '0deg', opacity: 1 }], { duration: 460, easing: 'cubic-bezier(.2,1.25,.35,1)' }));
-    setTimeout(() => { girando = false; navigator.vibrate?.(18); }, 300);
-  }, 160);
+    RUEDA().forEach(el => el.animate([{ rotate: `${n * 50}deg`, opacity: 0 }, { opacity: 1, offset: .5 }, { rotate: '0deg', opacity: 1 }], { duration: 680, easing: 'cubic-bezier(.1,.75,.2,1)' }));
+    setTimeout(() => { girando = false; navigator.vibrate?.(18); }, 380);
+  }, 230);
 }
 
 /* ---------- hojas ---------- */
@@ -367,7 +389,6 @@ const fila = i => {
   return `<li><button class="fila vidrio" data-id="${esc(i.id)}">${esBizum(i) ? `<span class="ico" style="--c:var(--t3)">${dibujoMedio(i)}</span>` : icono(i.cat)}<span><b>${esc(titulo)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span><span class="num">${esBizum(i) ? '+' : ''}${eur(i.cents)}</span></button></li>`;
 };
 
-const TONOS = [1, 2, 3, 4, 5, 6, 7].map(n => `var(--t${n})`);
 // solo: un grupo («carne»; '-' es lo sin detallar) y la lista enseña solo esa parte de cada compra
 function hojaCategoria(k, solo) {
   const lista = datos.months[mes].items.filter(i => !i.comp && !i.fuera && (k === 'bizum' ? i.cat === 'bizum' : i.cat === k));
@@ -375,14 +396,19 @@ function hojaCategoria(k, solo) {
   for (const [s, v] of lista.flatMap(reparto)) { const g = SUBS[k]?.[s] ? s : '-'; por.set(g, (por.get(g) ?? 0) + v); }
   const total = sumar(lista);
   const grupos = [...por].filter(g => g[1]).sort((a, b) => b[1] - a[1]);
+  const porNombre = new Map();
+  for (const i of lista) { const n = i.name || nombreSub(i) || CATS[k][0]; porNombre.set(n, (porNombre.get(n) ?? 0) + valor(i)); }
+  const nombres = [...porNombre].filter(p => p[1] > 0).sort((a, b) => b[1] - a[1]);
   const hay = grupos.some(g => g[0] !== '-');
+  const porGrupos = hay && k === 'compras'; // en el círculo, la comida va por grupos y lo demás por nombre
   const mayor = Math.max(1, ...grupos.map(g => g[1]));
   const parteDe = i => sumaDe(reparto(i).filter(p => (SUBS[k]?.[p[0]] ? p[0] : '-') === solo).map(p => p[1]));
   const visibles = solo ? lista.filter(parteDe).map(i => ({ ...i, cents: Math.abs(parteDe(i)) })) : lista;
   abrir(`${cabecera(CATS[k][0])}
-    ${hay ? interruptorGrafica() : ''}
-    ${hay && circulo ? donut(grupos.map(([g, v], n) => [SUBS[k][g] ?? 'Sin detallar', v, TONOS[n % TONOS.length]]), CATS[k][0].toLowerCase()) : ''}
-    ${hay ? `<ul class="reparto">${grupos.map(([g, v], n) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${circulo ? `<i class="punto" style="--c:${TONOS[n % TONOS.length]}"></i>` : ''}${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
+    ${lista.length ? interruptorGrafica() : ''}
+    ${circulo ? quesito((porGrupos ? grupos.map(([g, v]) => [SUBS[k][g] ?? 'Sin detallar', v]) : nombres).map(([n, v], i) => [n, v, PALETA[i % PALETA.length]]), CATS[k][0].toLowerCase()) : ''}
+    ${circulo && !porGrupos ? `<ul class="reparto">${nombres.map(([n, v], i) => `<li><div class="rep"><span><i class="punto" style="--c:${PALETA[i % PALETA.length]}"></i>${esc(n)}</span><b class="num">${eur(v)}</b></div></li>`).join('')}</ul>` : ''}
+    ${hay && (!circulo || porGrupos) ? `<ul class="reparto">${grupos.map(([g, v], n) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${circulo ? `<i class="punto" style="--c:${PALETA[n % PALETA.length]}"></i>` : ''}${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
     <ul class="lista">${recientes(visibles).map(fila).join('')}</ul>`);
 }
 
@@ -712,7 +738,7 @@ function hojaAspecto() {
   const a = leerAspecto();
   abrir(`${cabecera('Aspecto')}
     <div class="segmentos" role="group" aria-label="Claro u oscuro">${[['auto', 'Automático'], ['claro', 'Claro'], ['oscuro', 'Oscuro']].map(([k, n]) => `<button data-tema="${k}" aria-pressed="${a.tema === k}">${n}</button>`).join('')}</div>
-    <div class="colores" role="group" aria-label="Color">${Object.entries(TONOS).map(([k, v]) => `<button class="color" data-color="${k}" style="--m:${v}" aria-label="${k}" aria-pressed="${a.color === k}"></button>`).join('')}</div>`);
+    <div class="colores" role="group" aria-label="Color">${Object.entries(COLORES).map(([k, v]) => `<button class="color" data-color="${k}" style="--m:${v}" aria-label="${k}" aria-pressed="${a.color === k}"></button>`).join('')}</div>`);
 }
 
 /* ---------- eventos ---------- */

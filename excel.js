@@ -48,19 +48,21 @@ function crearExcel(datos) {
   fila('Tope del mes', (k, c) => formula(`SUMIFS(Meses!$B:$B,Meses!$A:$A,"${k}")`, datos.months[k].budget / 100));
   fila('Aporte de tu madre', (k, c) => formula(`-SUMIFS(${col('G')},${col('A')},"${k}",${col('C')},"Aporte de mamá")`, t[c].aporte / 100));
   fila('Tienes en total', (k, c, l) => formula(`${l}2+${l}3`, (datos.months[k].budget + t[c].aporte) / 100));
-  fila('Gastado (ya pagado)', (k, c, l) => formula(`${pos(k)})-${l}6`, (t[c].gastado - t[c].porPagar) / 100));
-  fila('Fijos que faltan por pagar', (k, c) => formula(`${pos(k)},${col('B')},"",${col('D')},"Fijos")`, t[c].porPagar / 100));
+  fila('Gastado (ya pagado)', (k, c, l) => formula(`${pos(k)})-${l}8`, (t[c].gastado - t[c].porPagar) / 100));
   fila('Te han devuelto (compensaciones)', (k, c) => formula(`-SUMIFS(${col('G')},${col('A')},"${k}",${col('G')},"<0",${col('I')},"<>Sí",${col('C')},"<>Aporte de mamá")`, (t[c].bizums - t[c].aporte) / 100));
-  fila('Te queda', (k, c, l) => formula(`MAX(0,${l}4-${l}5-${l}6+${l}7)`, Math.max(0, t[c].queda) / 100, DESTACADO));
-  fila('Te has pasado', (k, c, l) => formula(`MAX(0,${l}5+${l}6-${l}7-${l}4)`, Math.max(0, -t[c].queda) / 100));
+  fila('Te queda ahora', (k, c, l) => formula(`MAX(0,${l}4-${l}5+${l}6)`, Math.max(0, t[c].queda + t[c].porPagar) / 100, DESTACADO));
+  fila('Fijos que faltan por pagar', (k, c) => formula(`${pos(k)},${col('B')},"",${col('D')},"Fijos")`, t[c].porPagar / 100));
+  fila('Te quedará al pagarlos', (k, c, l) => formula(`MAX(0,${l}4-${l}5+${l}6-${l}8)`, Math.max(0, t[c].queda) / 100));
+  fila('Te has pasado', (k, c, l) => formula(`MAX(0,${l}5+${l}8-${l}6-${l}4)`, Math.max(0, -t[c].queda) / 100));
+  fila('Sacado de tu hucha de Revolut', (k, c) => numero((datos.months[k].hucha ?? 0) / 100), 0);
   resumen.push([]);
   resumen.push([texto('En qué se va', CABECERA)]);
   const cats = Object.keys(CATS).filter(c => c !== 'bizum');
   const primera = resumen.length + 1;
-  cats.forEach(cat => fila(CATS[cat][0], (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('D')},"${CATS[cat][0]}",${col('H')},"",${col('I')},"<>Sí",${col('E')},"<>Inversión")`, t[c].por[cat] / 100), 0));
+  cats.forEach(cat => fila(CATS[cat][0], (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('D')},"${CATS[cat][0]}",${col('H')},"",${col('I')},"<>Sí",${col('B')},"<>")`, t[c].por[cat] / 100), 0));
   const ultima = resumen.length;
   fila('Lo que se compensa (lo que te cuesta)', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('H')},"?*",${col('I')},"<>Sí")`, t[c].comp.reduce((s, g) => s + g.cuesta, 0) / 100), 0);
-  fila('Invertido (no es gasto)', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('E')},"Inversión",${col('H')},"")`, t[c].guardado / 100), 0);
+  fila('De lo gastado, invertido', (k, c) => formula(`SUMIFS(${col('G')},${col('A')},"${k}",${col('E')},"Inversión",${col('H')},"")`, t[c].guardado / 100), 0);
   resumen.push([]);
   resumen.push([texto('Dónde se va la compra (para tu dieta)', CABECERA)]);
   const comida = Object.entries(SUBS.compras).map(([s, n]) => [s, n]).concat([['', 'Sin detallar']]);
@@ -85,8 +87,8 @@ function crearExcel(datos) {
     })];
 
   const p = datos.plan;
-  const meses = [cabeza(['Mes', 'Presupuesto', 'Colchón', 'Cada mes', 'Cada 3 meses', 'Desde']), ...claves.map((k, c) => [texto(k), numero(datos.months[k].budget / 100), c ? null : numero((datos.meta ?? 0) / 100),
-    ...(c || !p ? [] : [numero(p.mes / 100), numero(p.tres / 100), texto(p.desde)])])];
+  const meses = [cabeza(['Mes', 'Presupuesto', 'Colchón', 'Cada mes', 'Cada 3 meses', 'Desde', 'Sacado de tu hucha']), ...claves.map((k, c) => [texto(k), numero(datos.months[k].budget / 100), c ? null : numero((datos.meta ?? 0) / 100),
+    ...(c || !p ? [null, null, null] : [numero(p.mes / 100), numero(p.tres / 100), texto(p.desde)]), datos.months[k].hucha ? numero(datos.months[k].hucha / 100) : null])];
   const fijos = [cabeza(['Gasto fijo', 'Importe', 'Cada cuántos meses', 'Desde', 'Detalle']),
     ...(datos.fijos ?? []).map(f => [texto(f.name), numero(f.cents / 100), numero(f.cada, 0), texto(f.desde), texto(SUBS.fijos[f.sub] ?? '')])];
 
@@ -108,7 +110,7 @@ function crearExcel(datos) {
     ['Movimientos', hoja([9, 12, 14, 13, 18, 38, 11, 25, 12, 15, 70, 12, 45], movimientos, true)],
     ['Por sitio', hoja([17, 40, 8, 13], sitios, true)],
     ['Se compensan', hoja([17, 30, 13, 16, 13], compensan)],
-    ['Meses', hoja([10, 15, 12, 12, 15, 10], meses)],
+    ['Meses', hoja([10, 15, 12, 12, 15, 10, 18], meses)],
     ['Fijos', hoja([24, 12, 20, 10, 14], fijos)],
   ];
 
@@ -192,6 +194,7 @@ async function leerExcel(bytes) {
   for (const f of h.Meses?.slice(1) ?? []) {
     if (!f[0]) continue;
     d.months[mesDe(f[0])] = { budget: Math.round((+f[1] || 0) * 100), items: [] };
+    if (typeof f[6] === 'number') d.months[mesDe(f[0])].hucha = Math.round(f[6] * 100);
     if (typeof f[2] === 'number') d.meta = Math.round(f[2] * 100);
     if (typeof f[3] === 'number' && typeof f[4] === 'number') d.plan = { mes: Math.round(f[3] * 100), tres: Math.round(f[4] * 100), desde: mesDe(f[5]) };
   }
