@@ -120,10 +120,19 @@ function vistaInicio(m) {
 
 const filaBarra = (attr, ico, nombre, cantidad, mayor, color) => `<li><button class="fila vidrio" ${attr}>${ico}<span><b>${nombre}</b><span class="barra" style="--c:${color}"><i style="--w:${Math.max(0, cantidad) / mayor * 100}%"></i></span></span><span class="num">${eur(cantidad)}</span></button></li>`;
 
-// morados, de azulado a rosado, para que cada trozo se distinga
-const PALETA = ['#5b4bd6', '#6f9bff', '#f77fc3', '#b57bff', '#7fd0ff', '#d9a5ff', '#ff9ec9', '#9aa0ff']; // para trozos sin tipo (nombres, grupos de comida)
-// un color por tipo, siempre el mismo (morados, azules y rosas para que se distingan)
-const COLOR_TIPO = { fijos: '#5b4bd6', compras: '#6f9bff', caprichos: '#f77fc3', otros: '#b57bff', restaurante: '#d9a5ff', transporte: '#7fd0ff', imprevistos: '#ff9ec9', bizum: '#9aa0ff' };
+// Tonos del quesito: un abanico alrededor del color de la app (si es naranja, cálidos; si es azul, fríos).
+// Cada tipo tiene siempre el mismo sitio en el abanico.
+const ORDEN_TONO = ['fijos', 'compras', 'caprichos', 'otros', 'restaurante', 'transporte', 'imprevistos', 'bizum'];
+const ABANICO = [[0, 55], [26, 63], [-22, 47], [12, 69], [-34, 58], [34, 44], [-10, 73], [20, 51]]; // [giro de matiz, luminosidad]
+function matizAcento() {
+  const h = getComputedStyle(document.documentElement).getPropertyValue('--acento').trim().replace('#', '');
+  const [r, g, b] = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let m = !d ? 0 : mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { h: m * 60, s: Math.min(85, Math.max(58, d / (1 - Math.abs(mx + mn - 1) || 1) * 100)) };
+}
+const tonoDe = (i, dl = 0) => { const { h, s } = matizAcento(), [g, l] = ABANICO[i % ABANICO.length]; return `hsl(${((h + g) % 360 + 360) % 360} ${s.toFixed(0)}% ${l + dl}%)`; };
+const tonoTipo = k => ORDEN_TONO.indexOf(k) < 0 ? 0 : ORDEN_TONO.indexOf(k);
 // gráfico circular (un quesito): trozos = [[nombre, céntimos, color]]
 let circulo = localStorage.getItem('cuentas-grafica') === 'circulo';
 function quesito(trozos, nota) {
@@ -131,14 +140,15 @@ function quesito(trozos, nota) {
   if (!total) return '';
   const punto = f => [50 + 47 * Math.cos(f * 2 * Math.PI - Math.PI / 2), 50 + 47 * Math.sin(f * 2 * Math.PI - Math.PI / 2)].map(n => n.toFixed(2));
   let antes = 0;
-  const cuñas = lista.map(([n, v, c]) => {
+  const defs = lista.map(([, , i], k) => `<radialGradient id="q${k}" gradientUnits="userSpaceOnUse" cx="38" cy="34" r="72"><stop offset="0" stop-color="${tonoDe(i, 12)}"/><stop offset="1" stop-color="${tonoDe(i, -14)}"/></radialGradient>`).join('');
+  const cuñas = lista.map(([n, v], k) => {
     const f = v / total, titulo = `<title>${esc(n)}: ${eur(v)} (${Math.round(f * 100)} %)</title>`;
     let cuña;
-    if (f > .9999) cuña = `<circle cx="50" cy="50" r="47" style="fill:${c}">${titulo}</circle>`;
-    else { const [x0, y0] = punto(antes), [x1, y1] = punto(antes + f); cuña = `<path d="M50 50L${x0} ${y0}A47 47 0 ${f > .5 ? 1 : 0} 1 ${x1} ${y1}Z" style="fill:${c}">${titulo}</path>`; }
+    if (f > .9999) cuña = `<circle cx="50" cy="50" r="47" style="fill:url(#q${k})">${titulo}</circle>`;
+    else { const [x0, y0] = punto(antes), [x1, y1] = punto(antes + f); cuña = `<path d="M50 50L${x0} ${y0}A47 47 0 ${f > .5 ? 1 : 0} 1 ${x1} ${y1}Z" style="fill:url(#q${k})">${titulo}</path>`; }
     antes += f; return cuña;
   }).join('');
-  return `<figure class="quesito"><svg viewBox="0 0 100 100" role="img" aria-label="Gráfico circular de ${esc(nota)}">${cuñas}</svg><figcaption><b class="num">${eur(total)}</b><small>${esc(nota)}</small></figcaption></figure>`;
+  return `<figure class="quesito"><svg viewBox="0 0 100 100" role="img" aria-label="Gráfico circular de ${esc(nota)}"><defs>${defs}</defs>${cuñas}</svg><figcaption><b class="num">${eur(total)}</b><small>${esc(nota)}</small></figcaption></figure>`;
 }
 const interruptorGrafica = () => `<div class="segmentos mini" role="group" aria-label="Cómo dibujarlo">${[['barras', 'Barras'], ['circulo', 'Círculo']].map(([k, n]) => `<button data-grafica="${k}" aria-pressed="${(k === 'circulo') === circulo}">${n}</button>`).join('')}</div>`;
 
@@ -154,10 +164,10 @@ function vistaGastos(m) {
   if (ver === 'dia') return `${cabeza}<input class="buscar" type="search" placeholder="Buscar un gasto" aria-label="Buscar un gasto" value="${esc(busca)}"><div id="dias">${diaADia(m)}</div>`;
   return `${cabeza}
     ${interruptorGrafica()}
-    ${circulo ? quesito(cats.map(k => [CATS[k][0], t.por[k], COLOR_TIPO[k]]), 'gastado') : ''}
+    ${circulo ? quesito(cats.map(k => [CATS[k][0], t.por[k], tonoTipo(k)]), 'gastado') : ''}
     <ul class="cuentas vidrio">${cuentasDelMes(m, t)}</ul>
     <div class="versus vidrio"><span><small>Compra de comida</small><b class="num">${eur(comida)}</b></span><span><small>Antojos</small><b class="num rosa">${eur(t.por.caprichos)}</b></span></div>
-    <ul class="lista">${cats.map((k, n) => filaBarra(`data-cat="${k}"`, icono(k), `${circulo ? `<i class="punto" style="--c:${COLOR_TIPO[k]}"></i>` : ''}${CATS[k][0]}`, t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
+    <ul class="lista">${cats.map((k, n) => filaBarra(`data-cat="${k}"`, icono(k), `${circulo ? `<i class="punto" style="--c:${tonoDe(tonoTipo(k))}"></i>` : ''}${CATS[k][0]}`, t.por[k], mayor, CATS[k][1])).join('') || '<li class="voz">Todavía no has gastado nada.</li>'}
     ${t.por.bizum ? filaBarra('data-cat="bizum"', icono('bizum'), 'Bizums sin categoría', t.por.bizum, mayor, CATS.bizum[1]) : ''}</ul>
     ${m.items.some(i => i.fuera) ? `<h3 class="dia"><span>Fuera del presupuesto</span><span class="num">${eur(t.fuera)}</span></h3><ul class="lista">${recientes(m.items.filter(i => i.fuera)).map(fila).join('')}</ul>` : ''}`;
 }
@@ -406,9 +416,9 @@ function hojaCategoria(k, solo) {
   const visibles = solo ? lista.filter(parteDe).map(i => ({ ...i, cents: Math.abs(parteDe(i)) })) : lista;
   abrir(`${cabecera(CATS[k][0])}
     ${lista.length ? interruptorGrafica() : ''}
-    ${circulo ? quesito((porGrupos ? grupos.map(([g, v]) => [SUBS[k][g] ?? 'Sin detallar', v]) : nombres).map(([n, v], i) => [n, v, PALETA[i % PALETA.length]]), CATS[k][0].toLowerCase()) : ''}
-    ${circulo && !porGrupos ? `<ul class="reparto">${nombres.map(([n, v], i) => `<li><div class="rep"><span><i class="punto" style="--c:${PALETA[i % PALETA.length]}"></i>${esc(n)}</span><b class="num">${eur(v)}</b></div></li>`).join('')}</ul>` : ''}
-    ${hay && (!circulo || porGrupos) ? `<ul class="reparto">${grupos.map(([g, v], n) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${circulo ? `<i class="punto" style="--c:${PALETA[n % PALETA.length]}"></i>` : ''}${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
+    ${circulo ? quesito((porGrupos ? grupos.map(([g, v]) => [SUBS[k][g] ?? 'Sin detallar', v]) : nombres).map(([n, v], i) => [n, v, i]), CATS[k][0].toLowerCase()) : ''}
+    ${circulo && !porGrupos ? `<ul class="reparto">${nombres.map(([n, v], i) => `<li><div class="rep"><span><i class="punto" style="--c:${tonoDe(i)}"></i>${esc(n)}</span><b class="num">${eur(v)}</b></div></li>`).join('')}</ul>` : ''}
+    ${hay && (!circulo || porGrupos) ? `<ul class="reparto">${grupos.map(([g, v], n) => `<li><button data-parte="${g}" data-de="${k}" aria-pressed="${g === solo}"><span>${circulo ? `<i class="punto" style="--c:${tonoDe(n)}"></i>` : ''}${SUBS[k][g] ?? 'Sin detallar'}${total > 0 && v > 0 ? ` <em>${Math.round(v / total * 100)} %</em>` : ''}</span><b class="num">${eur(v)}</b><span class="barra"><i style="--w:${Math.max(0, v) / mayor * 100}%"></i></span></button></li>`).join('')}</ul>` : ''}
     <ul class="lista">${recientes(visibles).map(fila).join('')}</ul>`);
 }
 
@@ -801,6 +811,7 @@ document.addEventListener('click', e => {
   else if (d.tema || d.color) {
     const clave = d.tema ? 'tema' : 'color';
     ponerAspecto({ [clave]: d[clave] });
+    if (clave === 'color' && circulo) pintar();
     document.querySelectorAll(`[data-${clave}]`).forEach(x => x.setAttribute('aria-pressed', x === b));
   }
   else if (d.tecla) teclear(d.tecla);

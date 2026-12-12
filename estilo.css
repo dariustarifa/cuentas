@@ -339,7 +339,7 @@ dialog:has(.origen) .teclado button{height:44px;min-height:44px}
 .segmentos.mini{margin:0 0 10px;width:max-content}
 .segmentos.mini button{padding:0 16px}
 /* gráfico circular: un quesito con el número al lado */
-.punto{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:var(--c)}
+.punto{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:7px;background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 70%,#fff),var(--c));box-shadow:0 1px 3px #0006}
 @keyframes gira{from{transform:rotate(-120deg) scale(.8);opacity:0}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.quesito svg{animation:none}}
 
